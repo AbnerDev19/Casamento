@@ -11,12 +11,141 @@
 <link rel="preload" href="fonts/cormorant-garamond-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/great-vibes-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/quicksand-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="images/convite-frente.png" as="image">
+<link rel="preload" href="images/convite-gazebo.jpg" as="image">
+<script>
+(function () {
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var hash = window.location.hash || '';
+    var skipHash = hash && hash !== '#inicio';
+    var fromConfirm = false;
+    if (document.referrer) {
+      try {
+        var ref = new URL(document.referrer);
+        fromConfirm = ref.origin === window.location.origin && /confirmar\.html$/i.test(ref.pathname);
+      } catch (e) {}
+    }
+    if (params.get('intro') === '0' || skipHash || fromConfirm) return;
+    document.documentElement.classList.add('has-intro', 'intro-active', 'intro-hold-hero');
+  } catch (e) {}
+})();
+</script>
 <link rel="stylesheet" href="counter.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="intro.css">
 <script src="counter.js" defer></script>
 <script src="script.js" defer></script>
+<script src="intro.js" defer></script>
 </head>
 <body>
+
+<!-- ======================================================================
+     Abertura Cinematográfica 3D — Convite Azul Serenity
+     Camada inicial sobre o site real; revela #conteudo ao finalizar.
+     ====================================================================== -->
+<section id="invitationIntro" class="intro" data-intro-state="closed" aria-label="Abertura do convite de casamento">
+  <button type="button" id="introSkip" class="intro-skip">Pular abertura</button>
+
+  <div class="intro-scene">
+    <div class="envelope" aria-hidden="true">
+      <!-- 1. Parte traseira e sombra natural do envelope -->
+      <div class="envelope-shell-back">
+        <div class="envelope-shadow"></div>
+        <div class="envelope-back"></div>
+      </div>
+
+      <!-- 2. Aba superior 3D articulada -->
+      <div class="envelope-flap">
+        <div class="envelope-flap__outer">
+          <svg class="envelope-flap__svg" viewBox="0 0 320 260" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="envFlapOuterGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#CCE0F0"/>
+                <stop offset="52%" stop-color="#BFD7EA"/>
+                <stop offset="100%" stop-color="#B0CCE4"/>
+              </linearGradient>
+            </defs>
+            <path d="M0,0 L320,0 L184,232 Q160,260 136,232 Z" fill="url(#envFlapOuterGrad)"/>
+            <path d="M0,0 L136,232 Q160,260 184,232 L320,0" fill="none" stroke="rgba(255,255,255,0.44)" stroke-width="0.9"/>
+            <line x1="0" y1="0.8" x2="320" y2="0.8" stroke="rgba(255,255,255,0.62)" stroke-width="1.4"/>
+          </svg>
+          <span class="envelope-seal"></span>
+        </div>
+        <div class="envelope-flap__inner">
+          <svg class="envelope-flap__svg" viewBox="0 0 320 260" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="envFlapInnerGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+                <stop offset="0%" stop-color="#DCEAF5"/>
+                <stop offset="100%" stop-color="#C4DBEE"/>
+              </linearGradient>
+            </defs>
+            <path d="M0,0 L320,0 L184,232 Q160,260 136,232 Z" fill="url(#envFlapInnerGrad)"/>
+            <path d="M0,0 L136,232 Q160,260 184,232 L320,0" fill="none" stroke="rgba(255,255,255,0.38)" stroke-width="0.9"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 3. Cartão físico único com duas faces independentes (artes originais) -->
+      <div class="invitation-card">
+        <div class="invitation-front">
+          <img class="invitation-front__img" src="images/convite-frente.png" width="1600" height="1600" alt="Frente do convite com monograma M e D e composições florais originais" decoding="sync">
+        </div>
+        <div class="invitation-inside">
+          <img class="invitation-inside__img" src="images/convite-gazebo.jpg" width="900" height="1600" alt="Ilustração aquarelada original do gazebo" decoding="sync">
+        </div>
+      </div>
+
+      <!-- 4. Bolso frontal (abas esquerda, direita e inferior) -->
+      <div class="envelope-pocket">
+        <svg class="envelope-pocket__svg" viewBox="0 0 320 500" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="envLeftGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#BDD6EA"/>
+              <stop offset="100%" stop-color="#ACC9E2"/>
+            </linearGradient>
+            <linearGradient id="envRightGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#B5CFE6"/>
+              <stop offset="100%" stop-color="#A6C4DD"/>
+            </linearGradient>
+            <linearGradient id="envBottomGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+              <stop offset="0%" stop-color="#C8DDEF"/>
+              <stop offset="50%" stop-color="#BFD7EA"/>
+              <stop offset="100%" stop-color="#B3CEE5"/>
+            </linearGradient>
+          </defs>
+          <path d="M0,0 L172,248 L0,500 Z" fill="url(#envLeftGrad)"/>
+          <line x1="0" y1="0" x2="172" y2="248" stroke="rgba(255,255,255,0.40)" stroke-width="0.9"/>
+          <path d="M320,0 L148,248 L320,500 Z" fill="url(#envRightGrad)"/>
+          <line x1="320" y1="0" x2="148" y2="248" stroke="rgba(255,255,255,0.32)" stroke-width="0.9"/>
+          <g class="envelope-flap-bottom">
+            <path d="M0,500 L0,492 L134,256 Q160,226 186,256 L320,492 L320,500 Z" fill="url(#envBottomGrad)"/>
+            <path d="M0,492 L134,256 Q160,226 186,256 L320,492" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="1"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <button type="button" id="introTrigger" class="intro-hitarea" aria-label="Toque para abrir o convite de casamento"></button>
+  </div>
+
+  <button type="button" id="introCue" class="intro-cue">
+    <span class="intro-cue__line" aria-hidden="true"></span>
+    <span>Toque para abrir</span>
+  </button>
+
+  <!-- Camada GazeboReveal: zoom cinematográfico full-screen preservando proporção original -->
+  <div id="gazeboReveal" class="gazebo-reveal" aria-hidden="true">
+    <div class="gazebo-reveal__ambient">
+      <img class="gazebo-reveal__ambient-img" src="images/convite-gazebo.jpg" alt="" decoding="sync">
+    </div>
+    <figure class="gazebo-reveal__art">
+      <img class="gazebo-reveal__img" src="images/convite-gazebo.jpg" width="900" height="1600" alt="" decoding="sync">
+    </figure>
+  </div>
+
+  <span id="introLive" class="intro-sr" aria-live="polite"></span>
+</section>
 
 <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
 
