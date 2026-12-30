@@ -1,9 +1,16 @@
-// Preencha a data do casamento (ex.: '12 de dezembro de 2026'). Vazio = não exibe.
-const DATA_DO_CASAMENTO = '';
-// Opcional: caminho da foto do pré-wedding (ex.: 'images/pre-wedding.jpg'). Vazio = usa o src do HTML.
+/* ==========================================================================
+   Configurações do Casamento (edite aqui quando definir a data/foto final)
+   ========================================================================== */
+// Ex.: '2026-12-12T16:30:00-03:00'. Vazio = exibe os marcos editoriais (16h30 · Brasília, DF).
+const DATA_ISO_CASAMENTO = '';
+// Opcional: caminho para substituir a foto principal do Hero (ex.: 'images/pre-wedding.jpg').
 const FOTO_PRE_WEDDING = '';
+
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+/* ==========================================================================
+   Áudio Ambiente
+   ========================================================================== */
 function setUpMusic() {
   const audio = document.getElementById('weddingMusic');
   const toggle = document.getElementById('musicToggle');
@@ -14,189 +21,329 @@ function setUpMusic() {
     toggle.setAttribute('aria-label', playing ? 'Pausar música' : 'Tocar música');
   }
 
-  function handlePlayFailure() {
-    if (audio.paused || audio.error) setPlaying(false);
-  }
-
   function play() {
     try {
       if (audio.ended) audio.currentTime = 0;
-      audio.play()?.catch(handlePlayFailure);
+      audio.play()?.catch(() => setPlaying(false));
     } catch {
-      handlePlayFailure();
+      setPlaying(false);
     }
   }
 
   audio.addEventListener('playing', () => setPlaying(!audio.paused && !audio.ended && !audio.error));
-  ['pause', 'ended', 'error'].forEach((event) => {
-    audio.addEventListener(event, () => setPlaying(false));
-  });
+  ['pause', 'ended', 'error'].forEach((ev) => audio.addEventListener(ev, () => setPlaying(false)));
+
   toggle.addEventListener('click', () => {
     if (audio.paused || audio.ended) play();
     else audio.pause();
   });
-
-  return { play, show: () => { toggle.hidden = false; } };
 }
 
-function setUpOpening(music) {
-  const opening = document.getElementById('opening');
-  const video = document.getElementById('openingVideo');
-  const seal = document.getElementById('openInvite');
-  const skip = document.getElementById('skipOpening');
-  const invitation = document.getElementById('convite');
-  const title = document.getElementById('titulo');
-  const body = document.body;
-  const sessionKey = 'matheus-daiara-video-aberto';
-  let seen = false;
+/* ==========================================================================
+   Slideshow Cinematográfico do Hero
+   ========================================================================== */
+function setUpHeroSlideshow() {
+  const primaryImg = document.getElementById('heroPrimaryPhoto');
+  if (primaryImg && FOTO_PRE_WEDDING) primaryImg.src = FOTO_PRE_WEDDING;
 
-  try {
-    seen = sessionStorage.getItem(sessionKey) === 'true';
-  } catch {
-    // Browsers can restrict storage in embedded contexts.
-  }
+  const slides = Array.from(document.querySelectorAll('.hero-slide'));
+  if (slides.length < 2 || reducedMotion.matches) return;
 
-  if (!opening || !video || !seal || !skip || !invitation || !title
-    || window.location.hash || seen || reducedMotion.matches || video.error) {
-    body.classList.add('invite-revealed');
-    music?.show();
-    return;
-  }
-
-  let requestedPlayback = false;
-  let leaving = false;
-  let loadTimer;
-
-  function finishOpening() {
-    opening.hidden = true;
-    body.classList.remove('opening-active');
-    invitation.inert = false;
-    music?.show();
-
-    try {
-      sessionStorage.setItem(sessionKey, 'true');
-    } catch {
-      // The invitation still opens when storage is unavailable.
+  let index = 0;
+  window.setInterval(() => {
+    if (document.hidden) return;
+    slides[index].classList.remove('is-active');
+    index = (index + 1) % slides.length;
+    // Reinicia sutilmente a animação Ken Burns no slide ativo
+    const img = slides[index].querySelector('img');
+    if (img) {
+      img.style.animation = 'none';
+      void img.offsetWidth;
+      img.style.animation = '';
     }
+    slides[index].classList.add('is-active');
+  }, 6500);
+}
 
-    title.focus({ preventScroll: true });
+/* ==========================================================================
+   Contagem Regressiva (ou marcos editoriais quando sem data definida)
+   ========================================================================== */
+function setUpCountdown() {
+  const container = document.getElementById('countdown');
+  const heroDate = document.getElementById('heroDate');
+  if (!container || !DATA_ISO_CASAMENTO) return;
+
+  const target = new Date(DATA_ISO_CASAMENTO);
+  if (Number.isNaN(target.getTime())) return;
+
+  if (heroDate) {
+    const formatted = target.toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+    heroDate.textContent = `${formatted} · 16h30`;
   }
 
-  function clearLoadTimer() {
-    window.clearTimeout(loadTimer);
-    loadTimer = undefined;
+  function pad(n) {
+    return String(Math.max(0, n)).padStart(2, '0');
   }
 
-  function leaveOpening() {
-    if (leaving) return;
-    leaving = true;
-    clearLoadTimer();
-    if (requestedPlayback) video.pause();
-    body.classList.add('invite-revealed');
-
-    if (reducedMotion.matches) {
-      finishOpening();
+  function render() {
+    const now = new Date();
+    const diff = target.getTime() - now.getTime();
+    if (diff <= 0) {
+      container.innerHTML = '<div class="count-unit count-unit--wide"><span class="count-num count-num--text">É hoje!</span><span class="count-label">16h30 · Conexão Hall</span></div>';
       return;
     }
 
-    opening.classList.add('is-leaving');
-    window.setTimeout(finishOpening, 380);
+    const totalSeconds = Math.floor(diff / 1000);
+    const months = Math.floor(totalSeconds / (30.4375 * 86400));
+    const afterMonths = totalSeconds - Math.floor(months * 30.4375 * 86400);
+    const days = Math.floor(afterMonths / 86400);
+    const hours = Math.floor((afterMonths % 86400) / 3600);
+    const minutes = Math.floor((afterMonths % 3600) / 60);
+    const seconds = afterMonths % 60;
+
+    container.innerHTML = [
+      [pad(months), months === 1 ? 'Mês' : 'Meses'],
+      [pad(days), days === 1 ? 'Dia' : 'Dias'],
+      [pad(hours), hours === 1 ? 'Hora' : 'Horas'],
+      [pad(minutes), minutes === 1 ? 'Minuto' : 'Minutos'],
+      [pad(seconds), seconds === 1 ? 'Segundo' : 'Segundos'],
+    ].map(([num, label]) => (
+      `<div class="count-unit"><span class="count-num">${num}</span><span class="count-label">${label}</span></div>`
+    )).join('');
   }
 
-  function waitForPlayback() {
-    if (requestedPlayback && !leaving && loadTimer === undefined) {
-      loadTimer = window.setTimeout(leaveOpening, 4200);
-    }
+  render();
+  window.setInterval(render, 1000);
+}
+
+/* ==========================================================================
+   Navegação, Alternância de Tema do Header e Menu Mobile Translúcido
+   ========================================================================== */
+function setUpNavigation() {
+  const header = document.getElementById('siteHeader');
+  const menuToggle = document.getElementById('menuToggle');
+  const mobileMenu = document.getElementById('mobileMenu');
+  const menuClose = document.getElementById('menuClose');
+  const navLinks = Array.from(document.querySelectorAll('[data-nav]'));
+  const themedSections = Array.from(document.querySelectorAll('[data-header-theme]'));
+
+  function setActiveNav(id) {
+    navLinks.forEach((link) => {
+      link.classList.toggle('is-active', link.dataset.nav === id);
+    });
   }
 
-  seal.addEventListener('click', () => {
-    if (requestedPlayback || leaving) return;
-    if (reducedMotion.matches) {
-      leaveOpening();
-      return;
-    }
+  // Tema do header + scroll-spy de seção ativa
+  function updateHeaderAndSpy() {
+    if (!header) return;
+    const probeY = Math.min(80, window.innerHeight * 0.14);
+    header.classList.toggle('is-scrolled', window.scrollY > 28);
 
-    requestedPlayback = true;
-    seal.setAttribute('aria-disabled', 'true');
-    waitForPlayback();
-    music?.play();
-    try {
-      video.play()?.catch(leaveOpening);
-    } catch {
-      leaveOpening();
-    }
-  });
-
-  video.addEventListener('playing', () => {
-    if (!requestedPlayback || leaving) return;
-    clearLoadTimer();
-    opening.classList.add('is-playing');
-    seal.tabIndex = -1;
-    if (document.activeElement === seal) skip.focus({ preventScroll: true });
-  });
-  video.addEventListener('waiting', waitForPlayback);
-  video.addEventListener('stalled', waitForPlayback);
-  video.addEventListener('ended', leaveOpening);
-  video.addEventListener('error', leaveOpening);
-
-  skip.addEventListener('click', leaveOpening);
-  opening.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      leaveOpening();
-    } else if (event.key === 'Tab') {
-      if (opening.classList.contains('is-playing')) {
-        event.preventDefault();
-        skip.focus({ preventScroll: true });
-        return;
+    let currentTheme = 'dark';
+    for (const sec of themedSections) {
+      const rect = sec.getBoundingClientRect();
+      if (rect.top <= probeY && rect.bottom > probeY) {
+        currentTheme = sec.dataset.headerTheme || 'light';
+        break;
       }
-      const boundary = event.shiftKey ? seal : skip;
-      if (document.activeElement !== boundary) return;
-      event.preventDefault();
-      (event.shiftKey ? skip : seal).focus({ preventScroll: true });
     }
-  });
+    header.dataset.theme = currentTheme;
 
-  body.classList.add('opening-active');
-  invitation.inert = true;
-  opening.hidden = false;
-  seal.focus({ preventScroll: true });
+    const spyTargets = ['inicio', 'save-the-date', 'cerimonia', 'dicas', 'album', 'presenca', 'historia'];
+    let activeKey = 'inicio';
+    const spyLine = window.innerHeight * 0.34;
+
+    for (const id of spyTargets) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.top <= spyLine && rect.bottom > spyLine) {
+        if (id === 'save-the-date' || id === 'inicio') activeKey = 'inicio';
+        else if (id === 'cerimonia' || id === 'dicas') activeKey = 'dicas';
+        else activeKey = id;
+        break;
+      }
+    }
+    setActiveNav(activeKey);
+  }
+
+  let ticking = false;
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      updateHeaderAndSpy();
+      ticking = false;
+    });
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll, { passive: true });
+  updateHeaderAndSpy();
+
+  // Menu mobile drawer
+  if (!menuToggle || !mobileMenu || !menuClose) return;
+
+  function openMenu() {
+    mobileMenu.hidden = false;
+    requestAnimationFrame(() => mobileMenu.classList.add('is-open'));
+    menuToggle.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('menu-open');
+    menuClose.focus({ preventScroll: true });
+  }
+
+  function closeMenu(returnFocus = true) {
+    mobileMenu.classList.remove('is-open');
+    menuToggle.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('menu-open');
+    window.setTimeout(() => {
+      if (!mobileMenu.classList.contains('is-open')) mobileMenu.hidden = true;
+    }, reducedMotion.matches ? 0 : 320);
+    if (returnFocus) menuToggle.focus({ preventScroll: true });
+  }
+
+  menuToggle.addEventListener('click', openMenu);
+  menuClose.addEventListener('click', () => closeMenu(true));
+  mobileMenu.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => closeMenu(false));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !mobileMenu.hidden) closeMenu(true);
+  });
 }
 
-function setUpDialogs() {
-  document.querySelectorAll('[data-open]').forEach((button) => {
-    const dialog = document.getElementById(button.dataset.open);
-    if (typeof dialog?.showModal !== 'function') return;
-    button.addEventListener('click', () => {
+/* ==========================================================================
+   Indicadores do Carrossel Split no Mobile (referencia_07)
+   ========================================================================== */
+function setUpSplitCarousel() {
+  const track = document.getElementById('splitTrack');
+  const dots = Array.from(document.querySelectorAll('.split-dot'));
+  if (!track || !dots.length) return;
+
+  const panels = Array.from(track.querySelectorAll('.split-panel'));
+
+  function setDot(activeIdx) {
+    dots.forEach((dot, idx) => dot.classList.toggle('is-active', idx === activeIdx));
+  }
+
+  dots.forEach((dot, idx) => {
+    dot.addEventListener('click', () => {
+      panels[idx]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      setDot(idx);
+    });
+  });
+
+  let scrollTimer;
+  track.addEventListener('scroll', () => {
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => {
+      const center = track.scrollLeft + track.clientWidth / 2;
+      let closest = 0;
+      let minDist = Infinity;
+      panels.forEach((panel, idx) => {
+        const panelCenter = panel.offsetLeft + panel.offsetWidth / 2;
+        const dist = Math.abs(panelCenter - center);
+        if (dist < minDist) {
+          minDist = dist;
+          closest = idx;
+        }
+      });
+      setDot(closest);
+    }, 60);
+  }, { passive: true });
+}
+
+/* ==========================================================================
+   Lightbox do Álbum de Fotos
+   ========================================================================== */
+function setUpLightbox() {
+  const dialog = document.getElementById('lightboxDialog');
+  const img = document.getElementById('lightboxImg');
+  const counter = document.getElementById('lightboxCounter');
+  const caption = document.getElementById('lightboxCaption');
+  const closeBtn = document.getElementById('lightboxClose');
+  const prevBtn = document.getElementById('lightboxPrev');
+  const nextBtn = document.getElementById('lightboxNext');
+  const triggers = Array.from(document.querySelectorAll('[data-lightbox]'));
+  if (!dialog || !img || !triggers.length || typeof dialog.showModal !== 'function') return;
+
+  const photos = triggers.map((btn) => {
+    const thumb = btn.querySelector('img');
+    return {
+      src: thumb?.getAttribute('src') || '',
+      alt: thumb?.getAttribute('alt') || '',
+    };
+  });
+
+  let current = 0;
+
+  function show(index) {
+    current = (index + photos.length) % photos.length;
+    img.src = photos[current].src;
+    img.alt = photos[current].alt;
+    if (counter) counter.textContent = `${current + 1} / ${photos.length}`;
+    if (caption) caption.textContent = photos[current].alt;
+  }
+
+  triggers.forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      show(idx);
       if (!dialog.open) dialog.showModal();
     });
   });
 
-  document.querySelectorAll('dialog').forEach((dialog) => {
-    function isBackdrop(event) {
-      if (event.target !== dialog) return false;
-      const bounds = dialog.getBoundingClientRect();
-      return event.clientX < bounds.left || event.clientX > bounds.right
-        || event.clientY < bounds.top || event.clientY > bounds.bottom;
-    }
+  closeBtn?.addEventListener('click', () => dialog.close());
+  prevBtn?.addEventListener('click', () => show(current - 1));
+  nextBtn?.addEventListener('click', () => show(current + 1));
 
-    let pressedBackdrop = false;
-    dialog.querySelector('[data-close]')?.addEventListener('click', () => dialog.close());
-    dialog.addEventListener('pointerdown', (event) => {
-      pressedBackdrop = isBackdrop(event);
-    });
-    dialog.addEventListener('click', (event) => {
-      if (pressedBackdrop && isBackdrop(event)) dialog.close();
-      pressedBackdrop = false;
-    });
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') show(current - 1);
+    else if (event.key === 'ArrowRight') show(current + 1);
+  });
+
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
   });
 }
 
+/* ==========================================================================
+   RSVP Editorial Minimalista com Confirmação Personalizada (referencia_09/10)
+   ========================================================================== */
 function setUpRsvp() {
   const form = document.getElementById('rsvpForm');
+  const nomeInput = document.getElementById('rsvpNome');
   const error = document.getElementById('rsvpErr');
-  const submit = form?.querySelector('[type="submit"]');
-  if (!form || !error || !submit) return;
+  const submit = document.getElementById('rsvpSubmit');
+  const success = document.getElementById('rsvpSuccess');
+  const guestName = document.getElementById('rsvpGuestName');
+  const waLink = document.getElementById('rsvpWaLink');
+  const resetBtn = document.getElementById('rsvpReset');
+  if (!form || !nomeInput || !error || !submit || !success) return;
+
+  function expandIfTyped() {
+    if (nomeInput.value.trim().length > 0) {
+      form.classList.add('is-expanded');
+    }
+  }
+
+  nomeInput.addEventListener('input', expandIfTyped);
+  nomeInput.addEventListener('focus', () => form.classList.add('is-expanded'));
+
+  // Steppers minimalistas (- / +) para adultos e crianças
+  form.querySelectorAll('.stepper-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const field = form.elements[btn.dataset.step];
+      if (!field) return;
+      const delta = Number(btn.dataset.delta || 0);
+      const next = Math.max(0, Math.min(20, (Number(field.value) || 0) + delta));
+      field.value = String(next);
+      error.textContent = '';
+    });
+  });
 
   form.addEventListener('input', () => {
     error.textContent = '';
@@ -204,20 +351,22 @@ function setUpRsvp() {
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    form.classList.add('is-expanded');
+
     const data = new FormData(form);
-    const nome = data.get('nome')?.trim() || '';
-    const email = data.get('email')?.trim() || '';
-    const tel = data.get('tel')?.trim() || '';
+    const nome = String(data.get('nome') || '').trim();
+    const email = String(data.get('email') || '').trim();
+    const tel = String(data.get('tel') || '').trim();
     const adultos = Number(data.get('adultos'));
     const criancas = Number(data.get('criancas'));
     const telDigits = tel.replace(/\D/g, '');
 
     if (!nome || !/^\S+@\S+\.\S+$/.test(email) || !/^\+?[\d\s().-]+$/.test(tel)
       || telDigits.length < 10 || telDigits.length > 15) {
-      error.textContent = 'Confira nome, e-mail e celular com DDD.';
+      error.textContent = 'Confira seu nome completo, e-mail e celular com DDD.';
       return;
     }
-    if (!form.reportValidity()) return;
+
     if (adultos + criancas < 1) {
       error.textContent = 'Informe ao menos uma pessoa.';
       return;
@@ -232,15 +381,35 @@ function setUpRsvp() {
     error.textContent = '';
     const message = [
       'Olá! Confirmo presença no casamento de Matheus & Daiara.',
-      `Nome: ${nome}`, `E-mail: ${email}`, `Celular: ${tel}`,
-      `Adultos: ${adultos}`, `Crianças: ${criancas}`,
+      `Nome: ${nome}`,
+      `E-mail: ${email}`,
+      `Celular: ${tel}`,
+      `Adultos: ${adultos}`,
+      `Crianças: ${criancas}`,
     ].join('\n');
-    window.location.assign(`https://wa.me/${recipient}?text=${encodeURIComponent(message)}`);
+
+    const waUrl = `https://wa.me/${recipient}?text=${encodeURIComponent(message)}`;
+    if (guestName) guestName.textContent = nome;
+    if (waLink) waLink.href = waUrl;
+
+    form.hidden = true;
+    success.hidden = false;
+    success.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  resetBtn?.addEventListener('click', () => {
+    success.hidden = true;
+    form.hidden = false;
+    form.classList.add('is-expanded');
+    nomeInput.focus({ preventScroll: true });
   });
 
   submit.disabled = false;
 }
 
+/* ==========================================================================
+   Scroll Reveal Progressivo
+   ========================================================================== */
 function setUpScrollReveals() {
   const targets = Array.from(document.querySelectorAll('[data-reveal]'));
   if (!targets.length) return;
@@ -261,15 +430,14 @@ function setUpScrollReveals() {
     });
   }, {
     threshold: 0.08,
-    rootMargin: '0px 0px -24px 0px',
+    rootMargin: '0px 0px -30px 0px',
   });
 
-  function revealVisibleOrAbove() {
-    const viewportHeight = window.innerHeight || root.clientHeight;
+  function revealInView() {
+    const vh = window.innerHeight || root.clientHeight;
     targets.forEach((el) => {
       if (el.classList.contains('is-visible')) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.top < viewportHeight + 40) {
+      if (el.getBoundingClientRect().top < vh + 40) {
         el.classList.add('is-visible');
         observer.unobserve(el);
       }
@@ -277,25 +445,16 @@ function setUpScrollReveals() {
   }
 
   targets.forEach((el) => observer.observe(el));
-  window.addEventListener('hashchange', () => window.setTimeout(revealVisibleOrAbove, 120));
-  document.querySelectorAll('a[href="#detalhes"]').forEach((link) => {
-    link.addEventListener('click', () => window.setTimeout(revealVisibleOrAbove, 180));
-  });
-  requestAnimationFrame(revealVisibleOrAbove);
+  window.addEventListener('hashchange', () => window.setTimeout(revealInView, 140));
+  requestAnimationFrame(revealInView);
 }
 
-const date = document.getElementById('dataCasamento');
-if (date && DATA_DO_CASAMENTO) {
-  date.textContent = DATA_DO_CASAMENTO;
-  date.hidden = false;
-}
-
-const couplePhoto = document.getElementById('couplePhoto');
-if (couplePhoto && FOTO_PRE_WEDDING) {
-  couplePhoto.src = FOTO_PRE_WEDDING;
-}
-
-setUpOpening(setUpMusic());
-setUpDialogs();
+/* Inicialização */
+setUpMusic();
+setUpHeroSlideshow();
+setUpCountdown();
+setUpNavigation();
+setUpSplitCarousel();
+setUpLightbox();
 setUpRsvp();
 setUpScrollReveals();
