@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Matheus &amp; Daiara | Convite de casamento</title>
-<meta name="description" content="Matheus e Daiara convidam você para celebrar o seu casamento. Cerimônia às 16h30.">
-<meta name="theme-color" content="#fcfbf8">
+<meta name="description" content="Matheus e Daiara convidam você para celebrar o seu casamento. Cerimônia às 16h30 no Conexão Hall, Brasília – DF.">
+<meta name="theme-color" content="#f5f2ea">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%233f4f33' stroke='%23d6c7a3' stroke-width='2'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-size='22' fill='%23fffdf5'%3EM%26D%3C/text%3E%3C/svg%3E">
 <meta property="og:title" content="Matheus &amp; Daiara | Convite de casamento">
 <meta property="og:description" content="Com a bênção de Deus e de nossos pais, convidamos você para o nosso casamento.">
 <meta property="og:image" content="https://abnerdev19.github.io/Casamento/images/3-IMG_4756.jpg">
-<link rel="preload" href="fonts/pinyon-script-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/quicksand-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/great-vibes-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="opening.css">
@@ -31,6 +33,9 @@
   <symbol id="i-sparkle" viewBox="0 0 48 48"><path d="M24 7v12m0 10v12M7 24h12m10 0h12M13 13l7 7m8 8 7 7m0-22-7 7m-8 8-7 7"/></symbol>
   <symbol id="i-volume" viewBox="0 0 48 48"><path d="M8 18h7l9-8v28l-9-8H8zM32 18a9 9 0 0 1 0 12m5-17a16 16 0 0 1 0 22"/></symbol>
   <symbol id="i-volume-off" viewBox="0 0 48 48"><path d="M8 18h7l9-8v28l-9-8H8zM31 20l9 9m0-9-9 9"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 48 48"><path d="m12 18 12 12 12-12"/></symbol>
+  <symbol id="i-chevron-up" viewBox="0 0 48 48"><path d="m12 30 12-12 12 12"/></symbol>
+  <symbol id="i-map-arrow" viewBox="0 0 48 48"><path d="M15 33 33 15M18 15h15v15"/></symbol>
 </svg>
 
 <div id="opening" class="opening" role="dialog" aria-modal="true" aria-label="Abrir o convite de Matheus e Daiara" hidden>
@@ -52,16 +57,19 @@
 </button>
 
 <main class="card" id="convite">
-  <section class="collage" aria-labelledby="titulo">
-    <div class="envelope-layer">
-      <figure class="portrait-envelope paper-piece">
-        <div class="envelope-aperture">
-          <img src="images/3-IMG_4756.jpg" width="1200" height="1800" alt="Matheus e Daiara se olham no dia do noivado." fetchpriority="high">
+  <section class="hero-suite" aria-labelledby="titulo">
+    <p class="hero-eyebrow">Convite de Casamento</p>
+
+    <div class="portrait-stage">
+      <img class="flower flower--portrait-left" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async">
+      <img class="flower flower--portrait-right" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async">
+      <figure class="portrait-arch paper-piece">
+        <div class="portrait-window">
+          <!-- ÚNICA FOTO DO CONVITE: substitua este src pela foto do pré-wedding -->
+          <img id="couplePhoto" src="images/3-IMG_4756.jpg" width="1200" height="1800" alt="Matheus e Daiara no dia do noivado." fetchpriority="high">
         </div>
-        <span class="envelope-fold" aria-hidden="true"></span>
         <span class="portrait-seal" aria-hidden="true"><svg><use href="#i-flower"/></svg></span>
       </figure>
-      <img class="flower flower--envelope" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async">
     </div>
 
     <div class="invitation-paper paper-piece">
@@ -75,39 +83,39 @@
       <p class="parents"><span>Dejair<br>Edmeia</span><span>Flaviano<br>Ilmara</span></p>
       <h1 id="titulo" class="script" tabindex="-1">Matheus <span>e</span> Daiara</h1>
       <p class="invite">Convidam você para celebrar seu casamento</p>
-      <img class="flower flower--invitation" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async">
     </div>
 
-    <div class="keepsakes">
+    <div class="stationery-row">
       <div class="ceremony-card paper-piece">
         <p class="kicker ceremony-label">Cerimônia</p>
         <p id="dataCasamento" class="date" hidden></p>
         <time class="time" datetime="16:30">16h30</time>
+        <span class="ceremony-rule" aria-hidden="true"></span>
         <p class="place">Conexão Hall<br><small>Brasília, DF</small></p>
       </div>
-      <div class="monogram-tag paper-piece" aria-hidden="true">
-        <span class="monogram-m">M</span>
-        <span class="monogram-d">D</span>
-        <img class="flower flower--monogram" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async">
+
+      <div class="stationery-aside">
+        <div class="monogram-tag paper-piece" aria-hidden="true">
+          <img class="flower flower--monogram" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async">
+          <span class="monogram-glyphs">
+            <span class="monogram-m">M</span>
+            <span class="monogram-d">D</span>
+          </span>
+        </div>
+
+        <a href="#detalhes" class="details-link paper-piece" aria-label="Ver detalhes do casamento">
+          <span>Clique para ver</span>
+          <strong class="script">Detalhes</strong>
+          <svg class="details-chevron" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        </a>
       </div>
-      <figure class="polaroid paper-piece polaroid-one">
-        <img src="images/9-IMG_4656.jpg" width="1200" height="1800" alt="Matheus e Daiara se abraçam ao ar livre." decoding="async" loading="lazy">
-      </figure>
-      <figure class="polaroid paper-piece polaroid-two">
-        <img src="images/4-IMG_4753.jpg" width="1200" height="1800" alt="Matheus e Daiara sorriem com o buquê e a aliança." decoding="async" loading="lazy">
-      </figure>
-      <img class="flower flower--left" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
-      <img class="flower flower--right" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
-      <a href="#detalhes" class="details-link paper-piece" aria-label="Ver detalhes do casamento">
-        <span>Clique para ver</span>
-        <strong class="script">Detalhes</strong>
-      </a>
     </div>
   </section>
 
   <section class="details" id="detalhes" aria-labelledby="detalhesTitle">
-    <header class="details-hero">
-      <img src="images/10-IMG_4633.jpg" width="1200" height="1800" alt="Matheus pede Daiara em casamento no jardim." decoding="async" loading="lazy">
+    <header class="details-header" data-reveal>
+      <img class="flower flower--header-left" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
+      <img class="flower flower--header-right" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
       <div class="details-plaque">
         <span class="plaque-ornament" aria-hidden="true"></span>
         <h2 id="detalhesTitle" class="script">Detalhes</h2>
@@ -116,57 +124,62 @@
     </header>
 
     <div class="details-paper">
-      <section class="detail-section" aria-labelledby="localTitle">
-        <img class="flower flower--location" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
-        <svg class="detail-glyph" aria-hidden="true"><use href="#i-pin"/></svg>
+      <section class="detail-card" aria-labelledby="localTitle" data-reveal style="--reveal-delay: 40ms">
+        <span class="detail-badge" aria-hidden="true"><svg><use href="#i-pin"/></svg></span>
         <h2 id="localTitle" class="script">Localização</h2>
-        <p><strong>Conexão Hall</strong></p>
-        <p>Setor de Mansões IAPI, Guará II, Chácara 15F<br>Brasília – DF · CEP 71070-300</p>
-        <a class="paper-button" href="https://maps.app.goo.gl/mioUMfBJgvSdWkzb8?g_st=iw" target="_blank" rel="noopener noreferrer">Abrir no mapa</a>
+        <p class="venue-name">Conexão Hall</p>
+        <p class="detail-copy">Setor de Mansões IAPI, Guará II, Chácara 15F<br>Brasília – DF · CEP 71070-300</p>
+        <a class="paper-button" href="https://maps.app.goo.gl/mioUMfBJgvSdWkzb8?g_st=iw" target="_blank" rel="noopener noreferrer">
+          <span>Abrir no mapa</span>
+          <svg aria-hidden="true"><use href="#i-map-arrow"/></svg>
+        </a>
       </section>
 
-      <section class="detail-section" aria-labelledby="presencaTitle">
-        <img class="flower flower--rsvp" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
-        <svg class="detail-glyph" aria-hidden="true"><use href="#i-envelope"/></svg>
+      <section class="detail-card" aria-labelledby="presencaTitle" data-reveal style="--reveal-delay: 100ms">
+        <span class="detail-badge" aria-hidden="true"><svg><use href="#i-envelope"/></svg></span>
         <h2 id="presencaTitle" class="script">Confirmação de presença</h2>
-        <p>Informe quantos adultos e crianças do seu convite estarão presentes.</p>
-        <button class="paper-button" type="button" data-open="rsvpDialog">Confirmar presença</button>
+        <p class="detail-copy">Informe quantos adultos e crianças do seu convite estarão presentes.</p>
+        <button class="paper-button paper-button--primary" type="button" data-open="rsvpDialog">Confirmar presença</button>
       </section>
 
-      <section class="detail-section" aria-labelledby="trajeTitle">
-        <img class="flower flower--attire" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
-        <svg class="detail-glyph" aria-hidden="true"><use href="#i-shirt"/></svg>
+      <section class="detail-card" aria-labelledby="trajeTitle" data-reveal style="--reveal-delay: 160ms">
+        <span class="detail-badge" aria-hidden="true"><svg><use href="#i-shirt"/></svg></span>
         <h2 id="trajeTitle" class="script">Traje</h2>
-        <p><strong>Esporte fino</strong></p>
-        <p class="dress-note">Azul serenity para madrinhas e padrinhos.</p>
+        <p class="venue-name">Esporte fino</p>
+        <p class="serenity-pill">
+          <span class="swatch" aria-hidden="true"></span>
+          <span>Azul serenity exclusivo para madrinhas e padrinhos</span>
+        </p>
         <button class="paper-button" type="button" data-open="manualDialog">Manual dos convidados</button>
       </section>
 
-      <section class="detail-section" aria-labelledby="horariosTitle">
-        <img class="flower flower--schedule" src="images/copo-de-leite.webp" width="384" height="576" alt="" decoding="async" loading="lazy">
-        <svg class="detail-glyph" aria-hidden="true"><use href="#i-clock"/></svg>
+      <section class="detail-card" aria-labelledby="horariosTitle" data-reveal style="--reveal-delay: 220ms">
+        <span class="detail-badge" aria-hidden="true"><svg><use href="#i-clock"/></svg></span>
         <h2 id="horariosTitle" class="script">Cronograma</h2>
-        <div class="schedule">
-          <div class="schedule-item">
-            <svg aria-hidden="true"><use href="#i-pin"/></svg>
+        <ol class="schedule">
+          <li class="schedule-item">
+            <span class="schedule-node" aria-hidden="true"><svg><use href="#i-pin"/></svg></span>
             <time datetime="16:20">16h20</time>
             <span>Chegada sugerida</span>
-          </div>
-          <div class="schedule-item">
-            <svg aria-hidden="true"><use href="#i-heart"/></svg>
+          </li>
+          <li class="schedule-item">
+            <span class="schedule-node" aria-hidden="true"><svg><use href="#i-heart"/></svg></span>
             <time datetime="16:30">16h30</time>
             <span>Cerimônia</span>
-          </div>
-        </div>
+          </li>
+        </ol>
         <p class="punctual">Pedimos pontualidade. A cerimônia começará no horário e não será possível aguardar quem se atrasar.</p>
       </section>
     </div>
   </section>
 
-  <footer class="closing-paper">
+  <footer class="closing-paper" data-reveal>
     <span class="closing-monogram" aria-hidden="true">M<span>&amp;</span>D</span>
     <p class="script">Matheus &amp; Daiara</p>
-    <a href="#convite">Voltar ao convite</a>
+    <a class="closing-link" href="#convite">
+      <svg aria-hidden="true"><use href="#i-chevron-up"/></svg>
+      <span>Voltar ao convite</span>
+    </a>
   </footer>
 </main>
 
@@ -191,19 +204,25 @@
 <dialog id="manualDialog" class="manual" aria-labelledby="manualTitle">
   <button class="close" type="button" data-close aria-label="Fechar">×</button>
   <div class="frame">
+    <span class="invitation-frame manual-frame" aria-hidden="true">
+      <span class="frame-corner"></span>
+      <span class="frame-corner"></span>
+      <span class="frame-corner"></span>
+      <span class="frame-corner"></span>
+    </span>
     <p class="kicker">Casamento de</p>
     <p class="script names">Matheus &amp; Daiara</p>
     <h2 id="manualTitle" class="script">Manual dos Convidados</h2>
     <ul class="rules">
-      <li><svg aria-hidden="true"><use href="#i-envelope"/></svg>Convidado não convida</li>
-      <li><svg aria-hidden="true"><use href="#i-user"/></svg>Confirme sua presença</li>
-      <li><svg aria-hidden="true"><use href="#i-clock"/></svg>Seja pontual: não aguardaremos ninguém. Chegue com 10 minutos de antecedência</li>
-      <li><svg aria-hidden="true"><use href="#i-heart"/></svg>Participe da cerimônia</li>
-      <li><svg aria-hidden="true"><use href="#i-flower"/></svg>A decoração deve permanecer no local</li>
-      <li><svg aria-hidden="true"><use href="#i-shirt"/></svg>A cor branca é de exclusividade da noiva</li>
+      <li><svg aria-hidden="true"><use href="#i-envelope"/></svg><span>Convidado não convida</span></li>
+      <li><svg aria-hidden="true"><use href="#i-user"/></svg><span>Confirme sua presença</span></li>
+      <li><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Seja pontual: não aguardaremos ninguém. Chegue com 10 minutos de antecedência</span></li>
+      <li><svg aria-hidden="true"><use href="#i-heart"/></svg><span>Participe da cerimônia</span></li>
+      <li><svg aria-hidden="true"><use href="#i-flower"/></svg><span>A decoração deve permanecer no local</span></li>
+      <li><svg aria-hidden="true"><use href="#i-shirt"/></svg><span>A cor branca é de exclusividade da noiva</span></li>
       <li><svg aria-hidden="true"><use href="#i-palette"/></svg><span>A cor azul serenity é exclusiva para madrinhas e padrinhos <b class="swatch" aria-hidden="true"></b></span></li>
-      <li><svg aria-hidden="true"><use href="#i-camera"/></svg>Seu celular é bem-vindo, tire muitas fotos, mas cuidado para não atrapalhar a equipe de fotografia</li>
-      <li><svg aria-hidden="true"><use href="#i-sparkle"/></svg>Aproveite a festa! Ela foi feita para você!</li>
+      <li><svg aria-hidden="true"><use href="#i-camera"/></svg><span>Seu celular é bem-vindo, tire muitas fotos, mas cuidado para não atrapalhar a equipe de fotografia</span></li>
+      <li><svg aria-hidden="true"><use href="#i-sparkle"/></svg><span>Aproveite a festa! Ela foi feita para você!</span></li>
     </ul>
     <p class="dress"><span class="script">Dress Code:</span> <strong>Esporte fino</strong></p>
   </div>

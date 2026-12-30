@@ -1,5 +1,7 @@
 // Preencha a data do casamento (ex.: '12 de dezembro de 2026'). Vazio = não exibe.
 const DATA_DO_CASAMENTO = '';
+// Opcional: caminho da foto do pré-wedding (ex.: 'images/pre-wedding.jpg'). Vazio = usa o src do HTML.
+const FOTO_PRE_WEDDING = '';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function setUpMusic() {
@@ -239,12 +241,61 @@ function setUpRsvp() {
   submit.disabled = false;
 }
 
+function setUpScrollReveals() {
+  const targets = Array.from(document.querySelectorAll('[data-reveal]'));
+  if (!targets.length) return;
+
+  if (reducedMotion.matches || !('IntersectionObserver' in window)) {
+    targets.forEach((el) => el.classList.add('is-visible'));
+    return;
+  }
+
+  const root = document.documentElement;
+  root.classList.add('js-reveal');
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('is-visible');
+      observer.unobserve(entry.target);
+    });
+  }, {
+    threshold: 0.08,
+    rootMargin: '0px 0px -24px 0px',
+  });
+
+  function revealVisibleOrAbove() {
+    const viewportHeight = window.innerHeight || root.clientHeight;
+    targets.forEach((el) => {
+      if (el.classList.contains('is-visible')) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < viewportHeight + 40) {
+        el.classList.add('is-visible');
+        observer.unobserve(el);
+      }
+    });
+  }
+
+  targets.forEach((el) => observer.observe(el));
+  window.addEventListener('hashchange', () => window.setTimeout(revealVisibleOrAbove, 120));
+  document.querySelectorAll('a[href="#detalhes"]').forEach((link) => {
+    link.addEventListener('click', () => window.setTimeout(revealVisibleOrAbove, 180));
+  });
+  requestAnimationFrame(revealVisibleOrAbove);
+}
+
 const date = document.getElementById('dataCasamento');
 if (date && DATA_DO_CASAMENTO) {
   date.textContent = DATA_DO_CASAMENTO;
   date.hidden = false;
 }
 
+const couplePhoto = document.getElementById('couplePhoto');
+if (couplePhoto && FOTO_PRE_WEDDING) {
+  couplePhoto.src = FOTO_PRE_WEDDING;
+}
+
 setUpOpening(setUpMusic());
 setUpDialogs();
 setUpRsvp();
+setUpScrollReveals();
