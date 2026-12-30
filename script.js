@@ -1,12 +1,13 @@
 /* ==========================================================================
-   Configurações do Casamento (edite aqui quando definir a data/foto final)
+   Configurações do Casamento
    ========================================================================== */
-// Ex.: '2026-12-12T16:30:00-03:00'. Vazio = exibe os marcos editoriais (16h30 · Brasília, DF).
-const DATA_ISO_CASAMENTO = '';
+// Data oficial: 04 de setembro de 2027 · Chegada sugerida 16h30 · Cerimônia 17h
+const DATA_ISO_CASAMENTO = '2027-09-04T17:00:00-03:00';
 // Opcional: caminho para substituir a foto principal do Hero (ex.: 'images/pre-wedding.jpg').
 const FOTO_PRE_WEDDING = '';
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 
 /* ==========================================================================
    Áudio Ambiente
@@ -40,6 +41,33 @@ function setUpMusic() {
 }
 
 /* ==========================================================================
+   Barra de Progresso de Leitura
+   ========================================================================== */
+function setUpScrollProgress() {
+  const bar = document.getElementById('scrollProgress');
+  if (!bar) return;
+
+  let ticking = false;
+  function update() {
+    ticking = false;
+    const doc = document.documentElement;
+    const scrollable = Math.max(1, doc.scrollHeight - window.innerHeight);
+    const ratio = Math.min(1, Math.max(0, window.scrollY / scrollable));
+    bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+  }
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(update);
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll, { passive: true });
+  update();
+}
+
+/* ==========================================================================
    Slideshow Cinematográfico do Hero
    ========================================================================== */
 function setUpHeroSlideshow() {
@@ -54,7 +82,6 @@ function setUpHeroSlideshow() {
     if (document.hidden) return;
     slides[index].classList.remove('is-active');
     index = (index + 1) % slides.length;
-    // Reinicia sutilmente a animação Ken Burns no slide ativo
     const img = slides[index].querySelector('img');
     if (img) {
       img.style.animation = 'none';
@@ -66,58 +93,111 @@ function setUpHeroSlideshow() {
 }
 
 /* ==========================================================================
-   Contagem Regressiva (ou marcos editoriais quando sem data definida)
+   Contagem Regressiva com React Bits <Counter /> (04/09/2027 · 17h)
    ========================================================================== */
+function computeCalendarRemaining(target, now = new Date()) {
+  if (target <= now) {
+    return { done: true, months: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
+  }
+
+  let months =
+    (target.getFullYear() - now.getFullYear()) * 12 +
+    (target.getMonth() - now.getMonth());
+
+  let anchor = new Date(now.getTime());
+  anchor.setMonth(anchor.getMonth() + months);
+
+  if (anchor > target) {
+    months -= 1;
+    anchor = new Date(now.getTime());
+    anchor.setMonth(anchor.getMonth() + months);
+  }
+
+  const diffSec = Math.max(0, Math.floor((target.getTime() - anchor.getTime()) / 1000));
+  const days = Math.floor(diffSec / 86400);
+  const hours = Math.floor((diffSec % 86400) / 3600);
+  const minutes = Math.floor((diffSec % 3600) / 60);
+  const seconds = diffSec % 60;
+
+  return { done: false, months: Math.max(0, months), days, hours, minutes, seconds };
+}
+
 function setUpCountdown() {
   const container = document.getElementById('countdown');
-  const heroDate = document.getElementById('heroDate');
   if (!container || !DATA_ISO_CASAMENTO) return;
 
   const target = new Date(DATA_ISO_CASAMENTO);
   if (Number.isNaN(target.getTime())) return;
 
-  if (heroDate) {
-    const formatted = target.toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric',
-    });
-    heroDate.textContent = `${formatted} · 16h30`;
+  const units = [
+    { key: 'months', singular: 'Mês', plural: 'Meses' },
+    { key: 'days', singular: 'Dia', plural: 'Dias' },
+    { key: 'hours', singular: 'Hora', plural: 'Horas' },
+    { key: 'minutes', singular: 'Minuto', plural: 'Minutos' },
+    { key: 'seconds', singular: 'Segundo', plural: 'Segundos' },
+  ];
+
+  const initial = computeCalendarRemaining(target);
+  if (initial.done) {
+    container.innerHTML =
+      '<div class="count-unit"><span class="count-mount">É hoje!</span><span class="count-label">16h30 · Cerimônia às 17h</span></div>';
+    return;
   }
 
-  function pad(n) {
-    return String(Math.max(0, n)).padStart(2, '0');
-  }
+  const instances = {};
+  const labelNodes = {};
+  const lastValues = {};
+  const factory = typeof window.createRollingCounter === 'function' ? window.createRollingCounter : null;
 
-  function render() {
-    const now = new Date();
-    const diff = target.getTime() - now.getTime();
-    if (diff <= 0) {
-      container.innerHTML = '<div class="count-unit count-unit--wide"><span class="count-num count-num--text">É hoje!</span><span class="count-label">16h30 · Conexão Hall</span></div>';
-      return;
+  units.forEach(({ key, singular, plural }) => {
+    const unitEl = container.querySelector(`[data-unit="${key}"]`);
+    const mount = unitEl?.querySelector('.count-mount');
+    const label = unitEl?.querySelector('[data-label]');
+    if (!mount) return;
+
+    const val = initial[key];
+    lastValues[key] = val;
+    labelNodes[key] = label;
+    if (label) label.textContent = val === 1 ? singular : plural;
+
+    if (factory) {
+      instances[key] = factory(mount, {
+        value: val,
+        locale: 'pt-BR',
+        minDigits: 2,
+        direction: 'down',
+        duration: 0.72,
+        bounce: 0.2,
+        stagger: 0.04,
+        motionBlur: true,
+        intro: true,
+        fade: 0.3,
+        fontSize: 'inherit',
+        fontWeight: 300,
+        textColor: 'inherit',
+        tabular: true,
+      });
+    } else {
+      mount.textContent = String(val).padStart(2, '0');
     }
+  });
 
-    const totalSeconds = Math.floor(diff / 1000);
-    const months = Math.floor(totalSeconds / (30.4375 * 86400));
-    const afterMonths = totalSeconds - Math.floor(months * 30.4375 * 86400);
-    const days = Math.floor(afterMonths / 86400);
-    const hours = Math.floor((afterMonths % 86400) / 3600);
-    const minutes = Math.floor((afterMonths % 3600) / 60);
-    const seconds = afterMonths % 60;
-
-    container.innerHTML = [
-      [pad(months), months === 1 ? 'Mês' : 'Meses'],
-      [pad(days), days === 1 ? 'Dia' : 'Dias'],
-      [pad(hours), hours === 1 ? 'Hora' : 'Horas'],
-      [pad(minutes), minutes === 1 ? 'Minuto' : 'Minutos'],
-      [pad(seconds), seconds === 1 ? 'Segundo' : 'Segundos'],
-    ].map(([num, label]) => (
-      `<div class="count-unit"><span class="count-num">${num}</span><span class="count-label">${label}</span></div>`
-    )).join('');
-  }
-
-  render();
-  window.setInterval(render, 1000);
+  window.setInterval(() => {
+    if (document.hidden) return;
+    const rem = computeCalendarRemaining(target);
+    units.forEach(({ key, singular, plural }) => {
+      const val = rem[key];
+      if (val === lastValues[key]) return;
+      lastValues[key] = val;
+      if (labelNodes[key]) labelNodes[key].textContent = val === 1 ? singular : plural;
+      if (instances[key]) {
+        instances[key].update(val);
+      } else {
+        const mount = container.querySelector(`[data-unit="${key}"] .count-mount`);
+        if (mount) mount.textContent = String(val).padStart(2, '0');
+      }
+    });
+  }, 1000);
 }
 
 /* ==========================================================================
@@ -137,55 +217,56 @@ function setUpNavigation() {
     });
   }
 
-  // Tema do header + scroll-spy de seção ativa
-  function updateHeaderAndSpy() {
-    if (!header) return;
-    const probeY = Math.min(80, window.innerHeight * 0.14);
-    header.classList.toggle('is-scrolled', window.scrollY > 28);
+  if (themedSections.length && header) {
+    function updateHeaderAndSpy() {
+      const probeY = Math.min(80, window.innerHeight * 0.14);
+      header.classList.toggle('is-scrolled', window.scrollY > 28);
 
-    let currentTheme = 'dark';
-    for (const sec of themedSections) {
-      const rect = sec.getBoundingClientRect();
-      if (rect.top <= probeY && rect.bottom > probeY) {
-        currentTheme = sec.dataset.headerTheme || 'light';
-        break;
+      let currentTheme = 'dark';
+      for (const sec of themedSections) {
+        const rect = sec.getBoundingClientRect();
+        if (rect.top <= probeY && rect.bottom > probeY) {
+          currentTheme = sec.dataset.headerTheme || 'light';
+          break;
+        }
       }
-    }
-    header.dataset.theme = currentTheme;
+      header.dataset.theme = currentTheme;
 
-    const spyTargets = ['inicio', 'save-the-date', 'cerimonia', 'dicas', 'album', 'presenca', 'historia'];
-    let activeKey = 'inicio';
-    const spyLine = window.innerHeight * 0.34;
+      if (!navLinks.length) return;
+      const spyTargets = ['inicio', 'save-the-date', 'cerimonia', 'dicas', 'album', 'presenca', 'historia'];
+      let activeKey = 'inicio';
+      const spyLine = window.innerHeight * 0.34;
 
-    for (const id of spyTargets) {
-      const el = document.getElementById(id);
-      if (!el) continue;
-      const rect = el.getBoundingClientRect();
-      if (rect.top <= spyLine && rect.bottom > spyLine) {
-        if (id === 'save-the-date' || id === 'inicio') activeKey = 'inicio';
-        else if (id === 'cerimonia' || id === 'dicas') activeKey = 'dicas';
-        else activeKey = id;
-        break;
+      for (const id of spyTargets) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= spyLine && rect.bottom > spyLine) {
+          if (id === 'save-the-date' || id === 'inicio') activeKey = 'inicio';
+          else if (id === 'cerimonia') activeKey = 'cerimonia';
+          else if (id === 'presenca' || id === 'historia') activeKey = 'historia';
+          else activeKey = id;
+          break;
+        }
       }
+      setActiveNav(activeKey);
     }
-    setActiveNav(activeKey);
+
+    let ticking = false;
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        updateHeaderAndSpy();
+        ticking = false;
+      });
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    updateHeaderAndSpy();
   }
 
-  let ticking = false;
-  function onScroll() {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      updateHeaderAndSpy();
-      ticking = false;
-    });
-  }
-
-  window.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', onScroll, { passive: true });
-  updateHeaderAndSpy();
-
-  // Menu mobile drawer
   if (!menuToggle || !mobileMenu || !menuClose) return;
 
   function openMenu() {
@@ -311,7 +392,7 @@ function setUpLightbox() {
 }
 
 /* ==========================================================================
-   RSVP Editorial Minimalista com Confirmação Personalizada (referencia_09/10)
+   RSVP Minimalista (confirmar.html)
    ========================================================================== */
 function setUpRsvp() {
   const form = document.getElementById('rsvpForm');
@@ -325,15 +406,12 @@ function setUpRsvp() {
   if (!form || !nomeInput || !error || !submit || !success) return;
 
   function expandIfTyped() {
-    if (nomeInput.value.trim().length > 0) {
-      form.classList.add('is-expanded');
-    }
+    if (nomeInput.value.trim().length > 0) form.classList.add('is-expanded');
   }
 
   nomeInput.addEventListener('input', expandIfTyped);
   nomeInput.addEventListener('focus', () => form.classList.add('is-expanded'));
 
-  // Steppers minimalistas (- / +) para adultos e crianças
   form.querySelectorAll('.stepper-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const field = form.elements[btn.dataset.step];
@@ -381,6 +459,7 @@ function setUpRsvp() {
     error.textContent = '';
     const message = [
       'Olá! Confirmo presença no casamento de Matheus & Daiara.',
+      'Data: 04/09/2027 · Chegada sugerida: 16h30 · Cerimônia: 17h (Conexão Hall)',
       `Nome: ${nome}`,
       `E-mail: ${email}`,
       `Celular: ${tel}`,
@@ -408,7 +487,7 @@ function setUpRsvp() {
 }
 
 /* ==========================================================================
-   Scroll Reveal Progressivo
+   Scroll Reveal Progressivo (blur, curtain, line e fade-up)
    ========================================================================== */
 function setUpScrollReveals() {
   const targets = Array.from(document.querySelectorAll('[data-reveal]'));
@@ -430,7 +509,7 @@ function setUpScrollReveals() {
     });
   }, {
     threshold: 0.08,
-    rootMargin: '0px 0px -30px 0px',
+    rootMargin: '0px 0px -28px 0px',
   });
 
   function revealInView() {
@@ -449,8 +528,89 @@ function setUpScrollReveals() {
   requestAnimationFrame(revealInView);
 }
 
+/* ==========================================================================
+   Parallax Sutil nas Cápsulas (desktop, ponteiro fino)
+   ========================================================================== */
+function setUpParallax() {
+  const items = Array.from(document.querySelectorAll('[data-parallax]'));
+  if (!items.length || reducedMotion.matches || !finePointer.matches) return;
+
+  let ticking = false;
+  function update() {
+    ticking = false;
+    const vh = window.innerHeight;
+    items.forEach((el) => {
+      const speed = Number(el.dataset.parallax || 0);
+      if (!speed || !el.classList.contains('is-visible')) return;
+      const rect = el.getBoundingClientRect();
+      const offset = (rect.top + rect.height / 2 - vh / 2) * speed;
+      const clamped = Math.max(-18, Math.min(18, offset));
+      el.style.transform = `translate3d(0, calc(var(--base-y, 0px) + ${clamped.toFixed(1)}px), 0)`;
+    });
+  }
+
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(update);
+  }, { passive: true });
+}
+
+/* ==========================================================================
+   Botões Magnéticos Sutis (desktop)
+   ========================================================================== */
+function setUpMagneticButtons() {
+  if (reducedMotion.matches || !finePointer.matches) return;
+  document.querySelectorAll('.pill-cta').forEach((btn) => {
+    btn.addEventListener('mousemove', (event) => {
+      const rect = btn.getBoundingClientRect();
+      const dx = (event.clientX - (rect.left + rect.width / 2)) * 0.08;
+      const dy = (event.clientY - (rect.top + rect.height / 2)) * 0.14;
+      const x = Math.max(-5, Math.min(5, dx));
+      const y = Math.max(-3, Math.min(3, dy));
+      btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    });
+    btn.addEventListener('mouseleave', () => {
+      btn.style.transform = '';
+    });
+  });
+}
+
+/* ==========================================================================
+   Transição Suave entre index.html e confirmar.html
+   ========================================================================== */
+function setUpPageTransitions() {
+  window.addEventListener('pageshow', () => {
+    document.body.classList.remove('page-leaving');
+  });
+
+  if (reducedMotion.matches) return;
+
+  document.querySelectorAll('a[data-page-link]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const href = link.getAttribute('href');
+      if (!href || href.startsWith('#') || link.target === '_blank') return;
+
+      const targetUrl = new URL(href, window.location.href);
+      if (targetUrl.origin !== window.location.origin) return;
+      if (targetUrl.pathname === window.location.pathname && targetUrl.hash) return;
+
+      event.preventDefault();
+      document.body.classList.add('page-leaving');
+      window.setTimeout(() => {
+        window.location.href = targetUrl.href;
+      }, 220);
+    });
+  });
+}
+
 /* Inicialização */
 setUpMusic();
+setUpScrollProgress();
 setUpHeroSlideshow();
 setUpCountdown();
 setUpNavigation();
@@ -458,3 +618,6 @@ setUpSplitCarousel();
 setUpLightbox();
 setUpRsvp();
 setUpScrollReveals();
+setUpParallax();
+setUpMagneticButtons();
+setUpPageTransitions();
