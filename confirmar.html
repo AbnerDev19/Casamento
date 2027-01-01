@@ -13,6 +13,7 @@
 <link rel="preload" href="fonts/quicksand-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script src="script.js" defer></script>
+<script type="module" src="rsvp-firebase.js"></script>
 </head>
 <body class="page-rsvp">
 
@@ -75,30 +76,50 @@
     <h1 class="rsvp-page__title" id="titulo" tabindex="-1">Você vem celebrar <em>com a gente?</em></h1>
     <p class="rsvp-page__meta">Conexão Hall · Brasília, DF · Chegada sugerida 16h30 · Cerimônia 17h</p>
 
-    <form id="rsvpForm" class="rsvp-form" method="post" data-wa="5561981150683" novalidate>
+    <div id="rsvpAuthBar" class="rsvp-auth-bar" hidden>
+      <span>Conectado como <strong id="rsvpAuthEmail"></strong></span>
+      <button type="button" id="rsvpSwitchAccount" class="rsvp-auth-switch">Trocar conta</button>
+    </div>
+    <p id="rsvpLoadedNotice" class="rsvp-loaded-notice" hidden>
+      Sua confirmação já está salva. Você pode revisar ou atualizar os dados abaixo.
+    </p>
+
+    <form id="rsvpForm" class="rsvp-form" method="post" data-wa="5561981150683" data-firebase-managed="true" novalidate>
       <div class="rsvp-primary">
         <label for="rsvpNome" class="sr-only">Nome completo</label>
         <input id="rsvpNome" name="nome" type="text" autocomplete="name" placeholder="Digite seu nome completo" required maxlength="120">
       </div>
 
       <div class="rsvp-details" id="rsvpDetails">
+        <fieldset class="rsvp-attending">
+          <legend class="sr-only">Você poderá comparecer?</legend>
+          <label class="rsvp-choice">
+            <input type="radio" name="attending" value="yes" checked>
+            <span>Sim, estarei presente</span>
+          </label>
+          <label class="rsvp-choice">
+            <input type="radio" name="attending" value="no">
+            <span>Não poderei comparecer</span>
+          </label>
+        </fieldset>
+
         <div class="rsvp-row">
           <label class="rsvp-field">
             <span>E-mail (Gmail)</span>
-            <input name="email" type="email" autocomplete="email" placeholder="nome@gmail.com" required maxlength="120">
+            <input name="email" type="email" autocomplete="email" placeholder="nome@gmail.com" required maxlength="254">
           </label>
           <label class="rsvp-field">
             <span>Celular com DDD</span>
-            <input name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(61) 99999-9999" required maxlength="25">
+            <input name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(61) 99999-9999" required maxlength="30">
           </label>
         </div>
 
-        <div class="rsvp-counters">
+        <div class="rsvp-counters" id="rsvpCountersWrap">
           <div class="counter-field">
             <span class="counter-label">Adultos</span>
             <div class="stepper">
               <button type="button" class="stepper-btn" data-step="adultos" data-delta="-1" aria-label="Diminuir adultos">−</button>
-              <input name="adultos" type="number" min="0" value="1" inputmode="numeric" aria-label="Número de adultos" required>
+              <input name="adultos" type="number" min="0" max="20" value="1" inputmode="numeric" aria-label="Número de adultos" required>
               <button type="button" class="stepper-btn" data-step="adultos" data-delta="1" aria-label="Aumentar adultos">+</button>
             </div>
           </div>
@@ -107,16 +128,32 @@
             <span class="counter-label">Crianças</span>
             <div class="stepper">
               <button type="button" class="stepper-btn" data-step="criancas" data-delta="-1" aria-label="Diminuir crianças">−</button>
-              <input name="criancas" type="number" min="0" value="0" inputmode="numeric" aria-label="Número de crianças" required>
+              <input name="criancas" type="number" min="0" max="20" value="0" inputmode="numeric" aria-label="Número de crianças" required>
               <button type="button" class="stepper-btn" data-step="criancas" data-delta="1" aria-label="Aumentar crianças">+</button>
             </div>
           </div>
         </div>
 
-        <p class="rsvp-hint">Conte apenas as pessoas do seu convite. Ao confirmar, você revisa a mensagem no WhatsApp antes de enviar.</p>
+        <div class="rsvp-optional">
+          <label class="rsvp-field" id="rsvpGuestNamesWrap">
+            <span>Acompanhantes (nomes, opcional)</span>
+            <input name="guestNames" type="text" maxlength="400" placeholder="Ex.: Maria Silva, João Silva">
+          </label>
+          <label class="rsvp-field">
+            <span>Recado aos noivos (opcional)</span>
+            <textarea name="message" rows="2" maxlength="500" placeholder="Deixe uma mensagem carinhosa para Matheus &amp; Daiara"></textarea>
+          </label>
+        </div>
+
+        <p class="rsvp-hint">Ao confirmar, você valida com sua conta Google para registrar na lista dos noivos. Depois, se quiser, também pode avisar pelo WhatsApp.</p>
       </div>
 
       <p class="rsvp-err" id="rsvpErr" role="alert"></p>
+
+      <div id="rsvpOpenTabWrap" class="rsvp-open-tab" hidden>
+        <a id="rsvpOpenTab" href="confirmar.html" target="_blank" rel="noopener noreferrer" class="rsvp-reset">Abrir em nova aba para confirmar</a>
+        <a id="rsvpFallbackWa" href="#" target="_blank" rel="noopener noreferrer" class="rsvp-reset" hidden>Enviar pelo WhatsApp</a>
+      </div>
 
       <button class="pill-cta pill-cta--navy" type="submit" id="rsvpSubmit" disabled>Confirmar presença</button>
     </form>
@@ -124,21 +161,27 @@
     <!-- Estado de confirmação inspirado na referencia_10 -->
     <div id="rsvpSuccess" class="rsvp-success" hidden>
       <p class="rsvp-success__name" id="rsvpGuestName"></p>
-      <p class="rsvp-success__script script">Que alegria celebrar com você!</p>
-      <p class="rsvp-success__note">Confirmado! Estamos animados para te ver em 04/09/2027!</p>
+      <p class="rsvp-success__script script" id="rsvpSuccessScript">Que alegria celebrar com você!</p>
+      <p class="rsvp-success__note" id="rsvpSuccessNote">Sua resposta foi registrada na lista dos noivos. Estamos animados para te ver em 04/09/2027!</p>
       <a id="rsvpWaLink" class="pill-cta pill-cta--navy" href="#" target="_blank" rel="noopener noreferrer">
-        <span>Enviar confirmação no WhatsApp</span>
+        <span>Avisar também no WhatsApp</span>
         <svg aria-hidden="true"><use href="#i-arrow-ne"/></svg>
       </a>
       <div class="rsvp-success__links">
-        <button type="button" id="rsvpReset" class="rsvp-reset">Editar dados</button>
+        <button type="button" id="rsvpReset" class="rsvp-reset">Editar minha resposta</button>
       </div>
     </div>
 
-    <a href="index.html" class="rsvp-back" data-page-link>
-      <svg aria-hidden="true"><use href="#i-arrow-left"/></svg>
-      <span>Voltar ao site do casamento</span>
-    </a>
+    <div class="rsvp-footer-links">
+      <a href="index.html" class="rsvp-back" data-page-link>
+        <svg aria-hidden="true"><use href="#i-arrow-left"/></svg>
+        <span>Voltar ao site do casamento</span>
+      </a>
+      <a href="noiva.html" class="rsvp-back rsvp-back--bride" data-page-link>
+        <span>Área dos Noivos</span>
+        <svg aria-hidden="true"><use href="#i-arrow-ne"/></svg>
+      </a>
+    </div>
   </div>
 </main>
 

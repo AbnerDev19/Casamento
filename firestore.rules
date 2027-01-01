@@ -1,0 +1,253 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /organizers/{organizerEmail}
+    // Document ID: Lowercase authorized Google account email address
+    // Fields:
+    //   - email: string (required, immutable, valid lowercase email, 3..254 chars, must equal organizerEmail)
+    //   - displayName: string (required, 1..100 chars)
+    //   - addedByUid: string (required, immutable, 1..128 chars, must equal creator UID on create)
+    //   - createdAt: timestamp (required, immutable, must equal request.time on create)
+    //
+    // Collection: /guestList/{guestId}
+    // Document ID: Auto-generated or organizer-assigned guest entry ID
+    // Fields:
+    //   - fullName: string (required, 1..120 chars)
+    //   - normalizedName: string (required, 1..120 chars)
+    //   - group: string (required, 0..60 chars)
+    //   - phone: string (required, 0..30 chars)
+    //   - phoneDigits: string (required, 0..20 chars, empty or ASCII digits only)
+    //   - expectedAdults: int (required, 0..20)
+    //   - expectedChildren: int (required, 0..20)
+    //   - manualStatus: string (required, enum: ['auto', 'confirmed', 'pending', 'declined'])
+    //   - matchedRsvpId: string (required, 0..128 chars)
+    //   - notes: string (required, 0..500 chars)
+    //   - createdByUid: string (required, immutable, 1..128 chars, must equal creator UID on create)
+    //   - createdAt: timestamp (required, immutable, must equal request.time on create)
+    //   - updatedAt: timestamp (required, must equal request.time on create and update)
+    //
+    // Collection: /rsvps/{rsvpId}
+    // Document ID: Guest Firebase Auth UID (for site submissions) or organizer-assigned ID (for panel entries)
+    // Fields:
+    //   - fullName: string (required, 1..120 chars)
+    //   - normalizedName: string (required, 1..120 chars)
+    //   - email: string (required, valid email, 3..254 chars)
+    //   - phone: string (required, 8..30 chars)
+    //   - phoneDigits: string (required, 8..20 chars, ASCII digits only)
+    //   - attending: bool (required)
+    //   - adults: int (required, 0..20; 0 if attending == false)
+    //   - children: int (required, 0..20; 0 if attending == false; adults + children >= 1 if attending == true)
+    //   - guestNames: string (required, 0..400 chars)
+    //   - message: string (required, 0..500 chars)
+    //   - source: string (required, enum: ['site', 'painel']; non-organizers must use 'site')
+    //   - submittedByUid: string (required, immutable, 1..128 chars, must equal creator UID on create)
+    //   - createdAt: timestamp (required, immutable, must equal request.time on create)
+    //   - updatedAt: timestamp (required, must equal request.time on create and update)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == 'abneroliveira19072004@gmail.com';
+    }
+
+    function isOrganizer() {
+      return isSuperAdmin()
+        || (isVerifiedUser()
+            && exists(/databases/$(database)/documents/organizers/$(request.auth.token.email.lower())));
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 254
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$');
+    }
+
+    function isValidBoundedString(value, minLen, maxLen) {
+      return value is string
+        && value.size() >= minLen
+        && value.size() <= maxLen;
+    }
+
+    function hasExactFields(data, fields) {
+      return data.keys().hasOnly(fields) && data.keys().hasAll(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidOrganizer(data, organizerEmail) {
+      return hasExactFields(data, [
+          'email',
+          'displayName',
+          'addedByUid',
+          'createdAt'
+        ])
+        && isValidEmail(data.email)
+        && data.email == organizerEmail
+        && data.email == data.email.lower()
+        && isValidBoundedString(data.displayName, 1, 100)
+        && isValidBoundedString(data.addedByUid, 1, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGuest(data) {
+      return hasExactFields(data, [
+          'fullName',
+          'normalizedName',
+          'group',
+          'phone',
+          'phoneDigits',
+          'expectedAdults',
+          'expectedChildren',
+          'manualStatus',
+          'matchedRsvpId',
+          'notes',
+          'createdByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidBoundedString(data.fullName, 1, 120)
+        && isValidBoundedString(data.normalizedName, 1, 120)
+        && data.group is string && data.group.size() <= 60
+        && data.phone is string && data.phone.size() <= 30
+        && data.phoneDigits is string && data.phoneDigits.size() <= 20
+        && (data.phoneDigits.size() == 0 || data.phoneDigits.matches('^[0-9]{1,20}$'))
+        && data.expectedAdults is int && data.expectedAdults >= 0 && data.expectedAdults <= 20
+        && data.expectedChildren is int && data.expectedChildren >= 0 && data.expectedChildren <= 20
+        && data.manualStatus is string && data.manualStatus in ['auto', 'confirmed', 'pending', 'declined']
+        && data.matchedRsvpId is string && data.matchedRsvpId.size() <= 128
+        && data.notes is string && data.notes.size() <= 500
+        && isValidBoundedString(data.createdByUid, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRsvp(data) {
+      return hasExactFields(data, [
+          'fullName',
+          'normalizedName',
+          'email',
+          'phone',
+          'phoneDigits',
+          'attending',
+          'adults',
+          'children',
+          'guestNames',
+          'message',
+          'source',
+          'submittedByUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidBoundedString(data.fullName, 1, 120)
+        && isValidBoundedString(data.normalizedName, 1, 120)
+        && isValidEmail(data.email)
+        && isValidBoundedString(data.phone, 8, 30)
+        && data.phoneDigits is string
+        && data.phoneDigits.size() >= 8
+        && data.phoneDigits.size() <= 20
+        && data.phoneDigits.matches('^[0-9]{8,20}$')
+        && data.attending is bool
+        && data.adults is int && data.adults >= 0 && data.adults <= 20
+        && data.children is int && data.children >= 0 && data.children <= 20
+        && ((data.attending == false && data.adults == 0 && data.children == 0)
+            || (data.attending == true && data.adults + data.children >= 1))
+        && data.guestNames is string && data.guestNames.size() <= 400
+        && data.message is string && data.message.size() <= 500
+        && data.source is string && data.source in ['site', 'painel']
+        && isValidBoundedString(data.submittedByUid, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Allowlist of Google accounts authorized to access the bride/groom panel.
+    match /organizers/{organizerEmail} {
+      allow get: if isSuperAdmin()
+        || (isVerifiedUser() && request.auth.token.email.lower() == organizerEmail);
+      allow list, delete: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && isValidOrganizer(request.resource.data, organizerEmail)
+        && request.resource.data.addedByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isSuperAdmin()
+        && isValidOrganizer(request.resource.data, organizerEmail)
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.addedByUid == resource.data.addedByUid
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    // Official wedding guest list managed exclusively by organizers.
+    match /guestList/{guestId} {
+      allow read, delete: if isOrganizer();
+      allow create: if isOrganizer()
+        && isValidGuest(request.resource.data)
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOrganizer()
+        && isValidGuest(request.resource.data)
+        && request.resource.data.createdByUid == resource.data.createdByUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // Guest RSVP submissions (doc ID = guest UID on site, or panel-created entries).
+    match /rsvps/{rsvpId} {
+      allow get: if isOrganizer()
+        || (isSignedIn() && request.auth.uid == rsvpId);
+      allow list, delete: if isOrganizer();
+      allow create: if isSignedIn()
+        && isValidRsvp(request.resource.data)
+        && request.resource.data.submittedByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          isOrganizer()
+          || (request.auth.uid == rsvpId && request.resource.data.source == 'site')
+        );
+      allow update: if isSignedIn()
+        && isValidRsvp(request.resource.data)
+        && request.resource.data.submittedByUid == resource.data.submittedByUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (
+          isOrganizer()
+          || (request.auth.uid == rsvpId && request.resource.data.source == 'site')
+        );
+    }
+
+    // Default deny catch-all for every other path.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

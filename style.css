@@ -1560,9 +1560,13 @@ svg {
 
 .rsvp-form.is-expanded .rsvp-details,
 .rsvp-form:focus-within .rsvp-details {
-  max-height: 36rem;
+  max-height: 70rem;
   opacity: 1;
   pointer-events: auto;
+}
+
+.rsvp-details [hidden] {
+  display: none !important;
 }
 
 .rsvp-row {
@@ -1760,6 +1764,166 @@ svg {
 
 .rsvp-back svg { width: 0.9rem; height: 0.9rem; }
 .rsvp-back:hover { opacity: 1; transform: translateX(-2px); }
+
+.rsvp-auth-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem 0.9rem;
+  margin: 1.4rem auto 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid rgba(75, 107, 138, 0.25);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  color: var(--navy-ink);
+  max-width: 100%;
+  word-break: break-word;
+}
+
+.rsvp-auth-switch {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--blue-slate);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+.rsvp-loaded-notice {
+  margin: 0.9rem auto 0;
+  padding: 0.6rem 1rem;
+  max-width: 28rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(109, 147, 184, 0.35);
+  background: rgba(179, 206, 229, 0.26);
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  color: var(--navy-deep);
+  text-align: center;
+}
+
+.rsvp-attending {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+}
+
+@media (max-width: 480px) {
+  .rsvp-attending {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rsvp-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid rgba(75, 107, 138, 0.34);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--navy-ink);
+  font-family: var(--sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
+  text-align: center;
+}
+
+.rsvp-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rsvp-choice:has(input:checked) {
+  background: var(--serenity);
+  border-color: var(--serenity-deep);
+  color: var(--navy-deep);
+  box-shadow: 0 6px 18px rgba(20, 30, 42, 0.08);
+}
+
+.rsvp-choice:has(input:focus-visible) {
+  outline: 2px solid var(--navy-deep);
+  outline-offset: 2px;
+}
+
+.rsvp-optional {
+  display: grid;
+  gap: 1.15rem;
+  width: 100%;
+}
+
+.rsvp-field textarea {
+  width: 100%;
+  padding: 0.6rem 0.15rem;
+  border: 0;
+  border-bottom: 1px solid rgba(30, 41, 55, 0.22);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: var(--navy-deep);
+  resize: vertical;
+  min-height: 2.6rem;
+  transition: border-color 220ms ease;
+}
+
+.rsvp-field textarea::placeholder {
+  color: rgba(90, 103, 120, 0.72);
+}
+
+.rsvp-field textarea:focus {
+  outline: none;
+  border-bottom-color: var(--navy-deep);
+}
+
+.rsvp-open-tab {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem 1.25rem;
+  margin-top: -0.25rem;
+}
+
+.rsvp-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem 2rem;
+  margin-top: 2.6rem;
+}
+
+.rsvp-footer-links .rsvp-back {
+  margin-top: 0;
+}
+
+.rsvp-back--bride {
+  opacity: 0.72;
+}
+
+.rsvp-back--bride:hover {
+  transform: translateY(-1px);
+}
 
 /* ==========================================================================
    Seção 7: Nossa História & Família (referencia_11)

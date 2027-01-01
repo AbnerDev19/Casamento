@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Área da Noiva &amp; Noivo | Matheus &amp; Daiara</title>
+<meta name="description" content="Painel privado para controle da lista oficial de convidados e confirmações de presença — Casamento de Matheus e Daiara, 04/09/2027.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#EDF4FA">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23141e2a' stroke='%23B3CEE5' stroke-width='2'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='Georgia,serif' font-style='italic' font-size='21' fill='%23f8f6f3'%3EM%26D%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/cormorant-garamond-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/cormorant-garamond-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/great-vibes-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/quicksand-latin-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="noiva.css">
+<script type="module" src="noiva.js"></script>
+</head>
+<body class="page-bride">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow-left" viewBox="0 0 48 48"><path d="M36 24H12m9-9-9 9 9 9"/></symbol>
+  <symbol id="i-arrow-ne" viewBox="0 0 48 48"><path d="M14 34 34 14M18 14h16v16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 48 48"><path d="M14 14 34 34M34 14 14 34"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-5-5m5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+</svg>
+
+<header class="bride-header">
+  <a href="index.html" class="bride-header__brand" aria-label="Voltar ao site de Matheus e Daiara">
+    <img src="images/monograma-md.png" alt="Monograma M&amp;D" width="736" height="716">
+    <div>
+      <span class="bride-header__title">Área da Noiva</span>
+      <span class="bride-header__date">Matheus &amp; Daiara · 04/09/2027</span>
+    </div>
+  </a>
+
+  <div class="bride-header__actions">
+    <div id="brideUserChip" class="bride-user-chip" hidden>
+      <span id="brideUserEmail" class="bride-user-chip__email"></span>
+      <button type="button" id="brideSignOutBtn" class="bride-link-btn">Sair</button>
+    </div>
+    <a href="index.html" class="bride-back-pill">
+      <svg aria-hidden="true"><use href="#i-arrow-left"/></svg>
+      <span>Voltar ao site</span>
+    </a>
+  </div>
+</header>
+
+<main class="bride-main">
+  <!-- Estado 1: Tela de Login -->
+  <section id="brideAuthSection" class="bride-gate">
+    <div class="bride-gate__card">
+      <img class="bride-gate__crest" src="images/monograma-md.png" width="736" height="716" alt="Monograma floral M&amp;D">
+      <p class="eyebrow">Acesso Exclusivo · 04/09/2027</p>
+      <h1 class="bride-gate__title">Área da Noiva <em>&amp; Noivo</em></h1>
+      <p class="bride-gate__subtitle">Controle da lista oficial de convidados e confirmações de presença · 04/09/2027</p>
+
+      <button type="button" id="brideLoginBtn" class="bride-google-btn">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.07.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24Z"/>
+          <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.09Z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.09c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+        </svg>
+        <span>Entrar com Google</span>
+      </button>
+
+      <p id="brideAuthErr" class="bride-error" role="alert"></p>
+      <div id="brideOpenTabWrap" class="bride-open-tab" hidden>
+        <a id="brideOpenTab" href="noiva.html" target="_blank" rel="noopener noreferrer" class="bride-link-btn">Abrir em nova aba</a>
+      </div>
+
+      <a href="index.html" class="rsvp-back">
+        <svg aria-hidden="true"><use href="#i-arrow-left"/></svg>
+        <span>Voltar ao site do casamento</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- Estado 2: Verificando acesso -->
+  <section id="brideLoadingSection" class="bride-gate" hidden>
+    <div class="bride-gate__card bride-gate__card--compact">
+      <div class="bride-spinner" aria-hidden="true"></div>
+      <p class="bride-gate__subtitle">Carregando lista e confirmações...</p>
+    </div>
+  </section>
+
+  <!-- Estado 3: Acesso negado -->
+  <section id="brideDeniedSection" class="bride-gate" hidden>
+    <div class="bride-gate__card">
+      <img class="bride-gate__crest" src="images/monograma-md.png" width="736" height="716" alt="Monograma floral M&amp;D">
+      <p class="eyebrow">Acesso Restrito</p>
+      <h1 class="bride-gate__title">Conta não autorizada</h1>
+      <p class="bride-gate__subtitle">
+        Você entrou como <strong id="brideDeniedEmail"></strong>, mas este e-mail ainda não está na lista de acesso da Área da Noiva.
+        Peça ao organizador principal para liberar seu acesso em <em>Acessos Autorizados</em>.
+      </p>
+      <div class="bride-gate__actions">
+        <button type="button" id="brideDeniedSignOutBtn" class="pill-cta pill-cta--navy">Sair e entrar com outra conta</button>
+        <a href="index.html" class="rsvp-back">
+          <svg aria-hidden="true"><use href="#i-arrow-left"/></svg>
+          <span>Voltar ao site do casamento</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Estado 4: Painel Principal -->
+  <section id="brideDashboard" class="bride-dashboard" hidden>
+    <div class="bride-toast" id="brideToast" role="status" aria-live="polite" hidden></div>
+
+    <div class="bride-hero">
+      <div>
+        <p class="eyebrow">Painel de Convidados · Conexão Hall · 16h30 / 17h</p>
+        <h1 class="bride-hero__title">Lista Oficial &amp; <em>Confirmações</em></h1>
+      </div>
+      <div class="bride-toolbar">
+        <button type="button" id="addGuestBtn" class="bride-btn bride-btn--primary">
+          <svg aria-hidden="true"><use href="#i-plus"/></svg>
+          <span>Adicionar convidado</span>
+        </button>
+        <button type="button" id="importGuestsBtn" class="bride-btn">
+          <svg aria-hidden="true"><use href="#i-upload"/></svg>
+          <span>Importar lista</span>
+        </button>
+        <button type="button" id="addManualRsvpBtn" class="bride-btn">
+          <svg aria-hidden="true"><use href="#i-plus"/></svg>
+          <span>Lançar confirmação manual</span>
+        </button>
+        <button type="button" id="exportCsvBtn" class="bride-btn">
+          <svg aria-hidden="true"><use href="#i-download"/></svg>
+          <span>Exportar CSV</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 5 Cartões de Resumo -->
+    <div class="bride-kpis" aria-label="Resumo geral de convidados">
+      <article class="kpi-card">
+        <p class="kpi-card__label">Na Lista Oficial</p>
+        <p class="kpi-card__value" id="kpiTotalList">0</p>
+        <p class="kpi-card__meta" id="kpiTotalListMeta">0 adultos · 0 crianças previstos</p>
+      </article>
+      <article class="kpi-card kpi-card--confirmed">
+        <p class="kpi-card__label">Confirmados que Vão</p>
+        <p class="kpi-card__value" id="kpiConfirmedPeople">0</p>
+        <p class="kpi-card__meta" id="kpiConfirmedMeta">0 convites · 0 adultos · 0 crianças</p>
+      </article>
+      <article class="kpi-card kpi-card--pending">
+        <p class="kpi-card__label">Faltam Confirmar</p>
+        <p class="kpi-card__value" id="kpiPendingCount">0</p>
+        <p class="kpi-card__meta" id="kpiPendingMeta">0 pessoas previstas</p>
+      </article>
+      <article class="kpi-card kpi-card--declined">
+        <p class="kpi-card__label">Não Poderão Ir</p>
+        <p class="kpi-card__value" id="kpiDeclinedCount">0</p>
+        <p class="kpi-card__meta" id="kpiDeclinedMeta">0 convites recusados</p>
+      </article>
+      <article class="kpi-card kpi-card--unmatched">
+        <p class="kpi-card__label">Respostas sem Vínculo</p>
+        <p class="kpi-card__value" id="kpiUnmatchedCount">0</p>
+        <p class="kpi-card__meta" id="kpiUnmatchedMeta">Aguardando revisão ou vínculo</p>
+      </article>
+    </div>
+
+    <!-- Alerta de respostas fora da lista -->
+    <section id="unmatchedAlert" class="bride-alert" hidden aria-labelledby="unmatchedAlertTitle">
+      <div class="bride-alert__head">
+        <div>
+          <h2 id="unmatchedAlertTitle" class="bride-alert__title">Respostas recebidas fora da lista oficial</h2>
+          <p class="bride-alert__desc">Estas confirmações chegaram pelo site ou pelo painel e ainda não foram vinculadas a nenhum convite da lista oficial.</p>
+        </div>
+      </div>
+      <div id="unmatchedAlertList" class="bride-unmatched-grid"></div>
+    </section>
+
+    <!-- Filtros -->
+    <div class="bride-controls">
+      <div class="bride-tabs" role="tablist" aria-label="Filtrar por situação">
+        <button type="button" class="bride-tab is-active" role="tab" aria-selected="true" data-tab="all">
+          Todos da Lista <span class="bride-tab__count" id="tabCountAll">0</span>
+        </button>
+        <button type="button" class="bride-tab" role="tab" aria-selected="false" data-tab="confirmed">
+          Confirmados <span class="bride-tab__count" id="tabCountConfirmed">0</span>
+        </button>
+        <button type="button" class="bride-tab" role="tab" aria-selected="false" data-tab="pending">
+          Não Confirmaram <span class="bride-tab__count" id="tabCountPending">0</span>
+        </button>
+        <button type="button" class="bride-tab" role="tab" aria-selected="false" data-tab="declined">
+          Não Poderão Ir <span class="bride-tab__count" id="tabCountDeclined">0</span>
+        </button>
+        <button type="button" class="bride-tab" role="tab" aria-selected="false" data-tab="rsvps">
+          Todas as Respostas do Site <span class="bride-tab__count" id="tabCountRsvps">0</span>
+        </button>
+      </div>
+
+      <div class="bride-filter-row">
+        <label class="bride-search">
+          <svg aria-hidden="true"><use href="#i-search"/></svg>
+          <span class="sr-only">Buscar convidado</span>
+          <input id="searchInput" type="search" placeholder="Buscar por nome, acompanhante, telefone, e-mail ou recado...">
+        </label>
+        <label class="bride-select-wrap">
+          <span class="sr-only">Filtrar por grupo</span>
+          <select id="groupFilter">
+            <option value="">Todos os grupos</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <!-- Lista Principal (Tabela no Desktop / Cards no Mobile) -->
+    <div id="listContainer" class="bride-list-container" aria-live="polite"></div>
+
+    <!-- Acessos Autorizados (Apenas administrador principal) -->
+    <section id="organizersSection" class="bride-organizers" hidden aria-labelledby="organizersTitle">
+      <div class="bride-organizers__head">
+        <div>
+          <p class="eyebrow">Permissões do Painel</p>
+          <h2 id="organizersTitle" class="bride-organizers__title">Acessos Autorizados</h2>
+          <p class="bride-organizers__desc">Adicione o Gmail da noiva (Daiara), do noivo (Matheus) ou de quem ajudar na organização para que possam visualizar e gerenciar a lista.</p>
+        </div>
+      </div>
+
+      <form id="addOrganizerForm" class="bride-org-form">
+        <label class="bride-form-field">
+          <span>Nome ou papel</span>
+          <input name="displayName" type="text" required maxlength="100" placeholder="Ex.: Daiara - Noiva">
+        </label>
+        <label class="bride-form-field">
+          <span>E-mail Google (Gmail)</span>
+          <input name="email" type="email" required maxlength="254" placeholder="daiara@gmail.com">
+        </label>
+        <button type="submit" class="bride-btn bride-btn--primary">Autorizar acesso</button>
+      </form>
+      <p id="organizerFormErr" class="bride-error" role="alert"></p>
+
+      <div id="organizersList" class="bride-org-list"></div>
+    </section>
+  </section>
+</main>
+
+<!-- Modal: Adicionar / Editar Convidado Oficial -->
+<dialog id="guestModal" class="bride-modal" aria-labelledby="guestModalTitle">
+  <form id="guestForm" class="bride-modal__form" method="dialog">
+    <div class="bride-modal__head">
+      <h2 id="guestModalTitle">Adicionar convidado</h2>
+      <button type="button" class="bride-icon-close" data-close-modal="guestModal" aria-label="Fechar">
+        <svg aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <input type="hidden" name="guestId">
+    <div class="bride-modal__grid">
+      <label class="bride-form-field bride-form-field--full">
+        <span>Nome completo / Família *</span>
+        <input name="fullName" type="text" required maxlength="120" placeholder="Ex.: João e Maria Silva">
+      </label>
+      <label class="bride-form-field">
+        <span>Grupo / Núcleo</span>
+        <input name="group" type="text" maxlength="60" list="groupSuggestions" placeholder="Ex.: Família da Noiva">
+        <datalist id="groupSuggestions"></datalist>
+      </label>
+      <label class="bride-form-field">
+        <span>Telefone / WhatsApp</span>
+        <input name="phone" type="tel" maxlength="30" placeholder="(61) 99999-9999">
+      </label>
+      <label class="bride-form-field">
+        <span>Adultos previstos</span>
+        <input name="expectedAdults" type="number" min="0" max="20" value="1" required>
+      </label>
+      <label class="bride-form-field">
+        <span>Crianças previstas</span>
+        <input name="expectedChildren" type="number" min="0" max="20" value="0" required>
+      </label>
+      <label class="bride-form-field bride-form-field--full">
+        <span>Situação na lista</span>
+        <select name="manualStatus">
+          <option value="auto">Automático (baseado na confirmação do site)</option>
+          <option value="confirmed">Confirmado manualmente</option>
+          <option value="pending">Pendente (forçar aguardando confirmação)</option>
+          <option value="declined">Não poderá ir (definido manualmente)</option>
+        </select>
+      </label>
+      <label class="bride-form-field bride-form-field--full">
+        <span>Observações internas</span>
+        <textarea name="notes" rows="3" maxlength="500" placeholder="Restrição alimentar, mesa, parentesco ou lembrete..."></textarea>
+      </label>
+    </div>
+
+    <p id="guestFormErr" class="bride-error" role="alert"></p>
+
+    <div class="bride-modal__foot">
+      <button type="button" class="bride-btn" data-close-modal="guestModal">Cancelar</button>
+      <button type="submit" id="guestSaveBtn" class="bride-btn bride-btn--primary">Salvar convidado</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal: Importar Lista -->
+<dialog id="importModal" class="bride-modal" aria-labelledby="importModalTitle">
+  <form id="importForm" class="bride-modal__form" method="dialog">
+    <div class="bride-modal__head">
+      <h2 id="importModalTitle">Importar lista de convidados</h2>
+      <button type="button" class="bride-icon-close" data-close-modal="importModal" aria-label="Fechar">
+        <svg aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <p class="bride-modal__hint">
+      Cole um nome por linha ou use o formato <code>Nome; Telefone; Grupo; Adultos; Crianças</code>. Você também pode enviar um arquivo <strong>.csv</strong> ou <strong>.txt</strong>.
+    </p>
+
+    <div class="bride-modal__grid">
+      <label class="bride-form-field bride-form-field--full">
+        <span>Carregar arquivo (.csv ou .txt, opcional)</span>
+        <input id="importFileInput" type="file" accept=".csv,.txt,text/csv,text/plain">
+      </label>
+      <label class="bride-form-field bride-form-field--full">
+        <span>Lista para importar</span>
+        <textarea id="importTextarea" rows="8" placeholder="Ana Paula Souza; (61) 99999-1111; Família da Noiva; 2; 0&#10;Carlos Eduardo Lima; (61) 98888-2222; Amigos; 1; 0&#10;Família Oliveira"></textarea>
+      </label>
+      <label class="bride-form-field bride-form-field--full">
+        <span>Grupo padrão (quando não informado na linha)</span>
+        <input id="importDefaultGroup" type="text" maxlength="60" placeholder="Ex.: Convidados Gerais">
+      </label>
+    </div>
+
+    <p id="importPreview" class="bride-import-preview">0 convidados prontos para importar.</p>
+    <p id="importFormErr" class="bride-error" role="alert"></p>
+
+    <div class="bride-modal__foot">
+      <button type="button" class="bride-btn" data-close-modal="importModal">Cancelar</button>
+      <button type="submit" id="importSaveBtn" class="bride-btn bride-btn--primary">Importar convidados</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal: Lançar Confirmação Manual -->
+<dialog id="rsvpModal" class="bride-modal" aria-labelledby="rsvpModalTitle">
+  <form id="manualRsvpForm" class="bride-modal__form" method="dialog">
+    <div class="bride-modal__head">
+      <h2 id="rsvpModalTitle">Lançar confirmação manual</h2>
+      <button type="button" class="bride-icon-close" data-close-modal="rsvpModal" aria-label="Fechar">
+        <svg aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <div class="bride-modal__grid">
+      <label class="bride-form-field bride-form-field--full">
+        <span>Vincular a um convidado da lista (opcional)</span>
+        <select name="linkGuestId" id="manualRsvpGuestSelect">
+          <option value="">Não vincular agora (ou vincular automaticamente)</option>
+        </select>
+      </label>
+      <label class="bride-form-field bride-form-field--full">
+        <span>Nome completo *</span>
+        <input name="fullName" type="text" required maxlength="120" placeholder="Nome de quem confirmou">
+      </label>
+      <label class="bride-form-field">
+        <span>E-mail *</span>
+        <input name="email" type="email" required maxlength="254" placeholder="convidado@gmail.com">
+      </label>
+      <label class="bride-form-field">
+        <span>Telefone / WhatsApp *</span>
+        <input name="phone" type="tel" required maxlength="30" placeholder="(61) 99999-9999">
+      </label>
+      <label class="bride-form-field bride-form-field--full">
+        <span>Resposta *</span>
+        <select name="attending" id="manualRsvpAttending">
+          <option value="yes">Vai comparecer</option>
+          <option value="no">Não poderá comparecer</option>
+        </select>
+      </label>
+      <label class="bride-form-field" id="manualAdultsWrap">
+        <span>Adultos confirmados</span>
+        <input name="adults" type="number" min="0" max="20" value="1">
+      </label>
+      <label class="bride-form-field" id="manualChildrenWrap">
+        <span>Crianças confirmadas</span>
+        <input name="children" type="number" min="0" max="20" value="0">
+      </label>
+      <label class="bride-form-field bride-form-field--full" id="manualGuestNamesWrap">
+        <span>Nomes dos acompanhantes (opcional)</span>
+        <input name="guestNames" type="text" maxlength="400" placeholder="Ex.: Maria Silva, Pedro Silva">
+      </label>
+      <label class="bride-form-field bride-form-field--full">
+        <span>Recado / Observação (opcional)</span>
+        <textarea name="message" rows="2" maxlength="500" placeholder="Confirmou por WhatsApp em..."></textarea>
+      </label>
+    </div>
+
+    <p id="manualRsvpErr" class="bride-error" role="alert"></p>
+
+    <div class="bride-modal__foot">
+      <button type="button" class="bride-btn" data-close-modal="rsvpModal">Cancelar</button>
+      <button type="submit" id="manualRsvpSaveBtn" class="bride-btn bride-btn--primary">Salvar confirmação</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal: Vincular Resposta a Convidado da Lista -->
+<dialog id="linkModal" class="bride-modal" aria-labelledby="linkModalTitle">
+  <form id="linkForm" class="bride-modal__form" method="dialog">
+    <div class="bride-modal__head">
+      <h2 id="linkModalTitle">Vincular resposta à lista oficial</h2>
+      <button type="button" class="bride-icon-close" data-close-modal="linkModal" aria-label="Fechar">
+        <svg aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+
+    <input type="hidden" name="rsvpId">
+    <p class="bride-modal__hint">
+      Resposta selecionada: <strong id="linkRsvpLabel"></strong>
+    </p>
+
+    <label class="bride-form-field bride-form-field--full">
+      <span>Selecione o convidado da lista oficial</span>
+      <select name="targetGuestId" id="linkTargetSelect" required></select>
+    </label>
+
+    <p id="linkFormErr" class="bride-error" role="alert"></p>
+
+    <div class="bride-modal__foot">
+      <button type="button" class="bride-btn" data-close-modal="linkModal">Cancelar</button>
+      <button type="submit" id="linkSaveBtn" class="bride-btn bride-btn--primary">Confirmar vínculo</button>
+    </div>
+  </form>
+</dialog>
+
+</body>
+</html>

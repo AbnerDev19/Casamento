@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "GuestListEntry": {
+      "title": "GuestListEntry",
+      "description": "Convidado da lista oficial gerenciada pela noiva e pelo noivo para cruzamento com as confirmações de presença.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "description": "Nome completo do convidado ou família na lista oficial.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "normalizedName": {
+          "type": "string",
+          "description": "Nome normalizado sem acentos e em minúsculas para cruzamento.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "group": {
+          "type": "string",
+          "description": "Grupo ou núcleo (ex.: Família da Noiva, Amigos, Padrinhos).",
+          "maxLength": 60
+        },
+        "phone": {
+          "type": "string",
+          "description": "Telefone/WhatsApp informado na lista oficial.",
+          "maxLength": 30
+        },
+        "phoneDigits": {
+          "type": "string",
+          "description": "Apenas dígitos do telefone para cruzamento e link do WhatsApp.",
+          "maxLength": 20
+        },
+        "expectedAdults": {
+          "type": "integer",
+          "description": "Quantidade prevista de adultos no convite (0 a 20).",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "expectedChildren": {
+          "type": "integer",
+          "description": "Quantidade prevista de crianças no convite (0 a 20).",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "manualStatus": {
+          "type": "string",
+          "description": "Status definido manualmente pelos noivos ou automático baseado no RSVP.",
+          "enum": ["auto", "confirmed", "pending", "declined"]
+        },
+        "matchedRsvpId": {
+          "type": "string",
+          "description": "ID explícito do documento em /rsvps vinculado a este convidado.",
+          "maxLength": 128
+        },
+        "notes": {
+          "type": "string",
+          "description": "Observações internas da noiva/noivo sobre este convite.",
+          "maxLength": 500
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID do organizador que cadastrou o registro (imutável).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação (imutável)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp da última atualização."
+        }
+      },
+      "required": [
+        "fullName",
+        "normalizedName",
+        "group",
+        "phone",
+        "phoneDigits",
+        "expectedAdults",
+        "expectedChildren",
+        "manualStatus",
+        "matchedRsvpId",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RsvpSubmission": {
+      "title": "RsvpSubmission",
+      "description": "Confirmação ou justificativa de ausência enviada pelo convidado em confirmar.html ou lançada manualmente pelos noivos.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "description": "Nome completo informado na confirmação.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "normalizedName": {
+          "type": "string",
+          "description": "Nome normalizado sem acentos e em minúsculas.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "E-mail do convidado.",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Celular/WhatsApp com DDD.",
+          "minLength": 8,
+          "maxLength": 30
+        },
+        "phoneDigits": {
+          "type": "string",
+          "description": "Apenas dígitos do telefone.",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "attending": {
+          "type": "boolean",
+          "description": "Indica se o convidado confirmou presença (true) ou ausência (false)."
+        },
+        "adults": {
+          "type": "integer",
+          "description": "Adultos confirmados (0..20). Se attending=false deve ser 0; se attending=true, adults+children>=1.",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "children": {
+          "type": "integer",
+          "description": "Crianças confirmadas (0..20). Se attending=false deve ser 0.",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "guestNames": {
+          "type": "string",
+          "description": "Nomes dos acompanhantes incluídos neste convite (opcional).",
+          "maxLength": 400
+        },
+        "message": {
+          "type": "string",
+          "description": "Recado aos noivos (opcional).",
+          "maxLength": 500
+        },
+        "source": {
+          "type": "string",
+          "description": "Origem do registro: site (convidado) ou painel (noiva/noivo).",
+          "enum": ["site", "painel"]
+        },
+        "submittedByUid": {
+          "type": "string",
+          "description": "UID do usuário autenticado que criou o registro (imutável).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação (imutável)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp da última atualização."
+        }
+      },
+      "required": [
+        "fullName",
+        "normalizedName",
+        "email",
+        "phone",
+        "phoneDigits",
+        "attending",
+        "adults",
+        "children",
+        "guestNames",
+        "message",
+        "source",
+        "submittedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrganizerAccess": {
+      "title": "OrganizerAccess",
+      "description": "Contas Google autorizadas pelo administrador principal a acessar a Área da Noiva.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "E-mail em minúsculas autorizado (igual ao ID do documento, imutável).",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nome ou identificação da pessoa autorizada (ex.: Daiara - Noiva).",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "UID do administrador que concedeu acesso (imutável).",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação (imutável)."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "addedByUid",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/guestList/{guestId}": {
+      "schema": "GuestListEntry",
+      "description": "Lista oficial de convidados gerenciada pelos noivos/organizadores."
+    },
+    "/rsvps/{rsvpId}": {
+      "schema": "RsvpSubmission",
+      "description": "Respostas de confirmação/ausência enviadas pelos convidados (ID = uid) ou lançadas pelo painel."
+    },
+    "/organizers/{organizerEmail}": {
+      "schema": "OrganizerAccess",
+      "description": "Allowlist de e-mails Google autorizados a acessar a Área da Noiva."
+    }
+  }
+}

@@ -427,6 +427,10 @@ function setUpRsvp() {
     error.textContent = '';
   });
 
+  if (form.dataset.firebaseManaged === 'true') {
+    return;
+  }
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     form.classList.add('is-expanded');
