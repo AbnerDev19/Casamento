@@ -240,6 +240,7 @@ html.intro-hold-hero .hero-stagger {
   display: block;
   width: 100%;
   height: 100%;
+  stroke: none;
 }
 
 /* Selo de cera discreto em Azul Serenity (sem texto nem símbolo inventado) */
@@ -376,6 +377,7 @@ html.intro-hold-hero .hero-stagger {
   inset: 0;
   width: 100%;
   height: 100%;
+  stroke: none;
 }
 
 .envelope-flap-bottom {

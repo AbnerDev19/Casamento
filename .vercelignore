@@ -1,0 +1,7 @@
+.agents
+.firebaserc
+.gitignore
+firebase.json
+firebase-blueprint.json
+firebase-applet-config.json
+firestore.rules

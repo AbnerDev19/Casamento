@@ -100,20 +100,39 @@ function computeCalendarRemaining(target, now = new Date()) {
     return { done: true, months: 0, days: 0, hours: 0, minutes: 0, seconds: 0 };
   }
 
+  const BRASILIA_OFFSET_MS = -3 * 3600 * 1000;
+  const nowBrt = new Date(now.getTime() + BRASILIA_OFFSET_MS);
+  const targetBrt = new Date(target.getTime() + BRASILIA_OFFSET_MS);
+
   let months =
-    (target.getFullYear() - now.getFullYear()) * 12 +
-    (target.getMonth() - now.getMonth());
+    (targetBrt.getUTCFullYear() - nowBrt.getUTCFullYear()) * 12 +
+    (targetBrt.getUTCMonth() - nowBrt.getUTCMonth());
 
-  let anchor = new Date(now.getTime());
-  anchor.setMonth(anchor.getMonth() + months);
+  const makeAnchorMs = (addMonths) => {
+    const baseY = nowBrt.getUTCFullYear();
+    const baseM = nowBrt.getUTCMonth() + addMonths;
+    const targetY = baseY + Math.floor(baseM / 12);
+    const targetM = ((baseM % 12) + 12) % 12;
+    const maxDay = new Date(Date.UTC(targetY, targetM + 1, 0)).getUTCDate();
+    const day = Math.min(nowBrt.getUTCDate(), maxDay);
+    return Date.UTC(
+      targetY,
+      targetM,
+      day,
+      nowBrt.getUTCHours(),
+      nowBrt.getUTCMinutes(),
+      nowBrt.getUTCSeconds(),
+      nowBrt.getUTCMilliseconds()
+    );
+  };
 
-  if (anchor > target) {
+  let anchorMs = makeAnchorMs(months);
+  if (anchorMs > targetBrt.getTime()) {
     months -= 1;
-    anchor = new Date(now.getTime());
-    anchor.setMonth(anchor.getMonth() + months);
+    anchorMs = makeAnchorMs(months);
   }
 
-  const diffSec = Math.max(0, Math.floor((target.getTime() - anchor.getTime()) / 1000));
+  const diffSec = Math.max(0, Math.floor((targetBrt.getTime() - anchorMs) / 1000));
   const days = Math.floor(diffSec / 86400);
   const hours = Math.floor((diffSec % 86400) / 3600);
   const minutes = Math.floor((diffSec % 3600) / 60);
@@ -137,17 +156,39 @@ function setUpCountdown() {
     { key: 'seconds', singular: 'Segundo', plural: 'Segundos' },
   ];
 
-  const initial = computeCalendarRemaining(target);
-  if (initial.done) {
-    container.innerHTML =
-      '<div class="count-unit"><span class="count-mount">É hoje!</span><span class="count-label">16h30 · Cerimônia às 17h</span></div>';
-    return;
-  }
-
   const instances = {};
   const labelNodes = {};
+  const mountNodes = {};
   const lastValues = {};
   const factory = typeof window.createRollingCounter === 'function' ? window.createRollingCounter : null;
+  let timerId = null;
+  let mounted = false;
+  let finished = false;
+
+  function renderDone() {
+    if (finished) return;
+    finished = true;
+    if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    Object.values(instances).forEach((inst) => {
+      try {
+        inst.destroy?.();
+      } catch {
+        /* ignore */
+      }
+    });
+    container.innerHTML =
+      '<div class="count-unit"><span class="count-mount">É hoje!</span><span class="count-label">16h30 · Cerimônia às 17h</span></div>';
+  }
+
+  const initial = computeCalendarRemaining(target);
+  if (initial.done) {
+    renderDone();
+    return;
+  }
 
   units.forEach(({ key, singular, plural }) => {
     const unitEl = container.querySelector(`[data-unit="${key}"]`);
@@ -158,9 +199,20 @@ function setUpCountdown() {
     const val = initial[key];
     lastValues[key] = val;
     labelNodes[key] = label;
+    mountNodes[key] = mount;
     if (label) label.textContent = val === 1 ? singular : plural;
+    mount.textContent = String(val).padStart(2, '0');
+  });
 
-    if (factory) {
+  function mountCounters(rem) {
+    if (mounted || finished || !factory) return;
+    mounted = true;
+    units.forEach(({ key, singular, plural }) => {
+      const mount = mountNodes[key];
+      if (!mount) return;
+      const val = rem[key];
+      lastValues[key] = val;
+      if (labelNodes[key]) labelNodes[key].textContent = val === 1 ? singular : plural;
       instances[key] = factory(mount, {
         value: val,
         locale: 'pt-BR',
@@ -177,14 +229,16 @@ function setUpCountdown() {
         textColor: 'inherit',
         tabular: true,
       });
-    } else {
-      mount.textContent = String(val).padStart(2, '0');
-    }
-  });
+    });
+  }
 
-  window.setInterval(() => {
-    if (document.hidden) return;
+  function tick() {
+    if (finished) return;
     const rem = computeCalendarRemaining(target);
+    if (rem.done) {
+      renderDone();
+      return;
+    }
     units.forEach(({ key, singular, plural }) => {
       const val = rem[key];
       if (val === lastValues[key]) return;
@@ -192,11 +246,36 @@ function setUpCountdown() {
       if (labelNodes[key]) labelNodes[key].textContent = val === 1 ? singular : plural;
       if (instances[key]) {
         instances[key].update(val);
-      } else {
-        const mount = container.querySelector(`[data-unit="${key}"] .count-mount`);
-        if (mount) mount.textContent = String(val).padStart(2, '0');
+      } else if (mountNodes[key]) {
+        mountNodes[key].textContent = String(val).padStart(2, '0');
       }
     });
+  }
+
+  function onVisibilityChange() {
+    if (!document.hidden) tick();
+  }
+
+  if (document.documentElement.classList.contains('intro-hold-hero')) {
+    window.addEventListener(
+      'intro:released',
+      () => {
+        const rem = computeCalendarRemaining(target);
+        if (rem.done) {
+          renderDone();
+        } else {
+          mountCounters(rem);
+        }
+      },
+      { once: true }
+    );
+  } else {
+    mountCounters(initial);
+  }
+
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  timerId = window.setInterval(() => {
+    if (!document.hidden) tick();
   }, 1000);
 }
 
@@ -235,6 +314,7 @@ function setUpNavigation() {
       if (!navLinks.length) return;
       const spyTargets = ['inicio', 'save-the-date', 'cerimonia', 'dicas', 'album', 'presenca', 'historia'];
       let activeKey = 'inicio';
+      let matchedSection = false;
       const spyLine = window.innerHeight * 0.34;
 
       for (const id of spyTargets) {
@@ -246,7 +326,14 @@ function setUpNavigation() {
           else if (id === 'cerimonia') activeKey = 'cerimonia';
           else if (id === 'presenca' || id === 'historia') activeKey = 'historia';
           else activeKey = id;
+          matchedSection = true;
           break;
+        }
+      }
+      if (!matchedSection) {
+        const lastEl = document.getElementById('historia');
+        if (lastEl && lastEl.getBoundingClientRect().bottom <= spyLine) {
+          activeKey = 'historia';
         }
       }
       setActiveNav(activeKey);
@@ -269,8 +356,16 @@ function setUpNavigation() {
 
   if (!menuToggle || !mobileMenu || !menuClose) return;
 
+  function setMenuBackgroundInert(isInert) {
+    ['#siteHeader', '#conteudo', '.site-footer', '#musicToggle'].forEach((selector) => {
+      const el = document.querySelector(selector);
+      if (el) el.inert = isInert;
+    });
+  }
+
   function openMenu() {
     mobileMenu.hidden = false;
+    setMenuBackgroundInert(true);
     requestAnimationFrame(() => mobileMenu.classList.add('is-open'));
     menuToggle.setAttribute('aria-expanded', 'true');
     document.body.classList.add('menu-open');
@@ -279,6 +374,7 @@ function setUpNavigation() {
 
   function closeMenu(returnFocus = true) {
     mobileMenu.classList.remove('is-open');
+    setMenuBackgroundInert(false);
     menuToggle.setAttribute('aria-expanded', 'false');
     document.body.classList.remove('menu-open');
     window.setTimeout(() => {
@@ -308,7 +404,11 @@ function setUpSplitCarousel() {
   const panels = Array.from(track.querySelectorAll('.split-panel'));
 
   function setDot(activeIdx) {
-    dots.forEach((dot, idx) => dot.classList.toggle('is-active', idx === activeIdx));
+    dots.forEach((dot, idx) => {
+      const active = idx === activeIdx;
+      dot.classList.toggle('is-active', active);
+      dot.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
   }
 
   dots.forEach((dot, idx) => {
@@ -401,8 +501,12 @@ function setUpRsvp() {
   const submit = document.getElementById('rsvpSubmit');
   const success = document.getElementById('rsvpSuccess');
   const guestName = document.getElementById('rsvpGuestName');
+  const successScript = document.getElementById('rsvpSuccessScript');
+  const successNote = document.getElementById('rsvpSuccessNote');
   const waLink = document.getElementById('rsvpWaLink');
+  const waLinkLabel = waLink?.querySelector('span');
   const resetBtn = document.getElementById('rsvpReset');
+  const loadedNotice = document.getElementById('rsvpLoadedNotice');
   if (!form || !nomeInput || !error || !submit || !success) return;
 
   function expandIfTyped() {
@@ -427,67 +531,168 @@ function setUpRsvp() {
     error.textContent = '';
   });
 
+  let fallbackBound = false;
+  function bindWhatsAppFallback(noticeText) {
+    if (fallbackBound || window.__rsvpFirebaseReady) return;
+    fallbackBound = true;
+
+    if (noticeText && loadedNotice) {
+      loadedNotice.textContent = noticeText;
+      loadedNotice.hidden = false;
+    }
+
+    const countersWrap = document.getElementById('rsvpCountersWrap');
+    const guestNamesWrap = document.getElementById('rsvpGuestNamesWrap');
+    const syncAttending = () => {
+      if (window.__rsvpFirebaseReady) return;
+      const checked = form.querySelector('input[name="attending"]:checked');
+      const attending = !checked || checked.value === 'yes';
+      if (countersWrap) countersWrap.hidden = !attending;
+      if (guestNamesWrap) guestNamesWrap.hidden = !attending;
+      submit.textContent = attending ? 'Confirmar pelo WhatsApp' : 'Avisar ausência pelo WhatsApp';
+    };
+
+    form.querySelectorAll('input[name="attending"]').forEach((radio) => {
+      radio.addEventListener('change', syncAttending);
+    });
+    syncAttending();
+
+    form.addEventListener('submit', (event) => {
+      if (window.__rsvpFirebaseReady) return;
+      event.preventDefault();
+      form.classList.add('is-expanded');
+
+      const data = new FormData(form);
+      const nome = String(data.get('nome') || '').trim();
+      const email = String(data.get('email') || '').trim();
+      const tel = String(data.get('tel') || '').trim();
+      const checked = form.querySelector('input[name="attending"]:checked');
+      const attending = !checked || checked.value === 'yes';
+      const rawAdultos = String(data.get('adultos') ?? '').trim();
+      const rawCriancas = String(data.get('criancas') ?? '').trim();
+      const parsedAdultos = rawAdultos === '' ? 0 : Number(rawAdultos);
+      const parsedCriancas = rawCriancas === '' ? 0 : Number(rawCriancas);
+      const adultos = attending ? (parsedAdultos === 0 ? 0 : parsedAdultos) : 0;
+      const criancas = attending ? (parsedCriancas === 0 ? 0 : parsedCriancas) : 0;
+      const guestNames = attending ? String(data.get('guestNames') || '').trim() : '';
+      const msgNote = String(data.get('message') || '').trim();
+      const telDigits = tel.replace(/\D/g, '');
+
+      if (!nome || !/^\S+@\S+\.\S+$/.test(email) || !/^\+?[\d\s().-]+$/.test(tel)
+        || telDigits.length < 10 || telDigits.length > 15) {
+        error.textContent = 'Confira seu nome completo, e-mail e celular com DDD.';
+        return;
+      }
+
+      if (
+        attending &&
+        (!Number.isInteger(adultos) || adultos < 0 || adultos > 20 ||
+         !Number.isInteger(criancas) || criancas < 0 || criancas > 20)
+      ) {
+        error.textContent = 'As quantidades de adultos e crianças devem ficar entre 0 e 20.';
+        return;
+      }
+
+      if (attending && adultos + criancas < 1) {
+        error.textContent = 'Informe ao menos uma pessoa.';
+        return;
+      }
+
+      const recipient = (form.dataset.wa || '').trim();
+      if (!/^[1-9]\d{9,14}$/.test(recipient)) {
+        error.textContent = 'A confirmação pelo WhatsApp ainda está indisponível.';
+        return;
+      }
+
+      error.textContent = '';
+      const lines = attending
+        ? [
+            'Olá! Confirmo presença no casamento de Matheus & Daiara.',
+            'Data: 04/09/2027 · Chegada sugerida: 16h30 · Cerimônia: 17h (Conexão Hall)',
+            `Nome: ${nome}`,
+            `E-mail: ${email}`,
+            `Celular: ${tel}`,
+            `Adultos: ${adultos}`,
+            `Crianças: ${criancas}`,
+          ]
+        : [
+            'Olá! Infelizmente não poderei comparecer ao casamento de Matheus & Daiara em 04/09/2027.',
+            `Nome: ${nome}`,
+            `E-mail: ${email}`,
+            `Celular: ${tel}`,
+          ];
+      if (attending && guestNames) lines.push(`Acompanhantes: ${guestNames}`);
+      if (msgNote) lines.push(`Recado: ${msgNote}`);
+
+      const waUrl = `https://wa.me/${recipient}?text=${encodeURIComponent(lines.join('\n'))}`;
+      if (guestName) guestName.textContent = nome;
+      if (successScript) {
+        successScript.textContent = attending
+          ? 'Quase lá! Envie pelo WhatsApp'
+          : 'Agradecemos por nos avisar!';
+      }
+      if (successNote) {
+        successNote.textContent = attending
+          ? 'Toque no botão abaixo para enviar sua confirmação diretamente aos noivos pelo WhatsApp.'
+          : 'Toque no botão abaixo para enviar seu aviso de ausência diretamente aos noivos pelo WhatsApp.';
+      }
+      if (waLinkLabel) {
+        waLinkLabel.textContent = attending
+          ? 'Enviar confirmação pelo WhatsApp'
+          : 'Enviar aviso pelo WhatsApp';
+      }
+      if (waLink) waLink.href = waUrl;
+
+      form.hidden = true;
+      success.hidden = false;
+      success.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    resetBtn?.addEventListener('click', () => {
+      if (window.__rsvpFirebaseReady) return;
+      success.hidden = true;
+      form.hidden = false;
+      form.classList.add('is-expanded');
+      nomeInput.focus({ preventScroll: true });
+    });
+
+    submit.disabled = false;
+  }
+
   if (form.dataset.firebaseManaged === 'true') {
+    if (window.__rsvpFirebaseReady) return;
+    const offlineNotice =
+      'Conexão indisponível no momento. Você pode confirmar sua presença diretamente pelo WhatsApp abaixo.';
+    const fallbackTimer = window.setTimeout(() => {
+      if (!window.__rsvpFirebaseReady) {
+        bindWhatsAppFallback(offlineNotice);
+      }
+    }, 5000);
+
+    window.addEventListener(
+      'rsvp:firebase-ready',
+      () => {
+        window.clearTimeout(fallbackTimer);
+        if (loadedNotice && loadedNotice.textContent === offlineNotice) {
+          loadedNotice.hidden = true;
+        }
+      },
+      { once: true }
+    );
+
+    const moduleScript = document.querySelector('script[type="module"][src*="rsvp-firebase"]');
+    moduleScript?.addEventListener(
+      'error',
+      () => {
+        window.clearTimeout(fallbackTimer);
+        bindWhatsAppFallback(offlineNotice);
+      },
+      { once: true }
+    );
     return;
   }
 
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    form.classList.add('is-expanded');
-
-    const data = new FormData(form);
-    const nome = String(data.get('nome') || '').trim();
-    const email = String(data.get('email') || '').trim();
-    const tel = String(data.get('tel') || '').trim();
-    const adultos = Number(data.get('adultos'));
-    const criancas = Number(data.get('criancas'));
-    const telDigits = tel.replace(/\D/g, '');
-
-    if (!nome || !/^\S+@\S+\.\S+$/.test(email) || !/^\+?[\d\s().-]+$/.test(tel)
-      || telDigits.length < 10 || telDigits.length > 15) {
-      error.textContent = 'Confira seu nome completo, e-mail e celular com DDD.';
-      return;
-    }
-
-    if (adultos + criancas < 1) {
-      error.textContent = 'Informe ao menos uma pessoa.';
-      return;
-    }
-
-    const recipient = (form.dataset.wa || '').trim();
-    if (!/^[1-9]\d{9,14}$/.test(recipient)) {
-      error.textContent = 'A confirmação pelo WhatsApp ainda está indisponível.';
-      return;
-    }
-
-    error.textContent = '';
-    const message = [
-      'Olá! Confirmo presença no casamento de Matheus & Daiara.',
-      'Data: 04/09/2027 · Chegada sugerida: 16h30 · Cerimônia: 17h (Conexão Hall)',
-      `Nome: ${nome}`,
-      `E-mail: ${email}`,
-      `Celular: ${tel}`,
-      `Adultos: ${adultos}`,
-      `Crianças: ${criancas}`,
-    ].join('\n');
-
-    const waUrl = `https://wa.me/${recipient}?text=${encodeURIComponent(message)}`;
-    if (guestName) guestName.textContent = nome;
-    if (waLink) waLink.href = waUrl;
-
-    form.hidden = true;
-    success.hidden = false;
-    success.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
-
-  resetBtn?.addEventListener('click', () => {
-    success.hidden = true;
-    form.hidden = false;
-    form.classList.add('is-expanded');
-    nomeInput.focus({ preventScroll: true });
-  });
-
-  submit.disabled = false;
+  bindWhatsAppFallback('');
 }
 
 /* ==========================================================================

@@ -16,6 +16,13 @@ import {
 } from './firebase-client.js';
 
 const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$/;
+const DEFAULT_LOADED_NOTICE =
+  'Sua confirmação já está salva. Você pode revisar ou atualizar os dados abaixo.';
+
+if (typeof window !== 'undefined') {
+  window.__rsvpFirebaseReady = true;
+  window.dispatchEvent(new CustomEvent('rsvp:firebase-ready'));
+}
 
 function initFirebaseRsvp() {
   const form = document.getElementById('rsvpForm');
@@ -41,9 +48,11 @@ function initFirebaseRsvp() {
   if (!form || !nomeInput || !errorEl || !submitBtn || !successEl) return;
 
   const recipient = (form.dataset.wa || '5561981150683').trim();
-  const defaultSubmitLabel = submitBtn.textContent || 'Confirmar presença';
+  const defaultSubmitLabel = 'Confirmar presença';
   let savedCounts = { adults: 1, children: 0 };
   let isSubmitting = false;
+  let authSeq = 0;
+  let lastUid = null;
 
   function getAttendingValue() {
     const checked = form.querySelector('input[name="attending"]:checked');
@@ -89,6 +98,20 @@ function initFirebaseRsvp() {
     if (guestNamesInput) {
       guestNamesInput.disabled = !attending;
     }
+  }
+
+  function resetRsvpState() {
+    form.reset();
+    savedCounts = { adults: 1, children: 0 };
+    successEl.hidden = true;
+    form.hidden = false;
+    if (loadedNotice) {
+      loadedNotice.textContent = DEFAULT_LOADED_NOTICE;
+      loadedNotice.hidden = true;
+    }
+    errorEl.textContent = '';
+    hideFallbacks();
+    setAttendingValue(true);
   }
 
   function buildWhatsAppUrl(payload) {
@@ -156,7 +179,10 @@ function initFirebaseRsvp() {
     if (form.elements.message) form.elements.message.value = data.message || '';
     setAttendingValue(attending);
     form.classList.add('is-expanded');
-    if (loadedNotice) loadedNotice.hidden = false;
+    if (loadedNotice) {
+      loadedNotice.textContent = DEFAULT_LOADED_NOTICE;
+      loadedNotice.hidden = false;
+    }
   }
 
   function collectAndValidate() {
@@ -169,8 +195,8 @@ function initFirebaseRsvp() {
     const attending = getAttendingValue();
     const rawAdults = Number(data.get('adultos'));
     const rawChildren = Number(data.get('criancas'));
-    const adults = attending ? Math.round(Number.isFinite(rawAdults) ? rawAdults : 0) : 0;
-    const children = attending ? Math.round(Number.isFinite(rawChildren) ? rawChildren : 0) : 0;
+    const adults = attending ? (Math.round(Number.isFinite(rawAdults) ? rawAdults : 0) || 0) : 0;
+    const children = attending ? (Math.round(Number.isFinite(rawChildren) ? rawChildren : 0) || 0) : 0;
     const guestNames = attending ? String(form.elements.guestNames?.value || '').trim() : '';
     const message = String(data.get('message') || '').trim();
 
@@ -237,23 +263,40 @@ function initFirebaseRsvp() {
   });
 
   onAuthStateChanged(auth, async (user) => {
+    const seq = ++authSeq;
+
     if (!user) {
       if (authBar) authBar.hidden = true;
       if (authEmail) authEmail.textContent = '';
-      if (loadedNotice) loadedNotice.hidden = true;
+      if (lastUid !== null || !successEl.hidden) {
+        resetRsvpState();
+      } else if (loadedNotice) {
+        loadedNotice.hidden = true;
+      }
+      lastUid = null;
       return;
+    }
+
+    const switchedUser = lastUid !== null && lastUid !== user.uid;
+    lastUid = user.uid;
+
+    if (switchedUser) {
+      resetRsvpState();
     }
 
     if (authBar) authBar.hidden = false;
     if (authEmail) authEmail.textContent = user.email || user.displayName || 'Conta Google';
 
-    if (form.elements.email && !form.elements.email.value.trim() && user.email) {
+    if (!isSubmitting && successEl.hidden && form.elements.email && !form.elements.email.value.trim() && user.email) {
       form.elements.email.value = user.email;
     }
+
+    if (isSubmitting || !successEl.hidden) return;
 
     const rsvpRef = doc(db, 'rsvps', user.uid);
     try {
       const snap = await getDoc(rsvpRef);
+      if (seq !== authSeq || isSubmitting || !successEl.hidden) return;
       if (snap.exists()) {
         prefillFromDoc(snap.data());
       } else if (loadedNotice) {
@@ -265,18 +308,22 @@ function initFirebaseRsvp() {
   });
 
   switchBtn?.addEventListener('click', async () => {
+    if (switchBtn.disabled) return;
+    switchBtn.disabled = true;
+    resetRsvpState();
     try {
-      await signOut(auth);
-    } catch {
-      // ignore sign-out errors
-    }
-    if (loadedNotice) loadedNotice.hidden = true;
-    errorEl.textContent = '';
-    hideFallbacks();
-    const res = await signInWithGoogle();
-    if (!res.user && res.errorCode && res.errorCode !== 'redirecting-localhost' && res.errorCode !== 'auth/popup-closed-by-user') {
-      errorEl.textContent = mapAuthErrorMessage(res.errorCode);
-      showFallbacks(res.standaloneUrl || window.location.href, '');
+      try {
+        await signOut(auth);
+      } catch {
+        // ignore sign-out errors
+      }
+      const res = await signInWithGoogle();
+      if (!res.user && res.errorCode && res.errorCode !== 'redirecting-localhost' && res.errorCode !== 'auth/popup-closed-by-user') {
+        errorEl.textContent = mapAuthErrorMessage(res.errorCode);
+        showFallbacks(res.standaloneUrl || window.location.href, '');
+      }
+    } finally {
+      switchBtn.disabled = false;
     }
   });
 
@@ -373,8 +420,10 @@ function initFirebaseRsvp() {
           ? 'Sua presença foi salva na lista dos noivos. Estamos animados para te ver em 04/09/2027!'
           : 'Sua resposta foi registrada na lista dos noivos. Sentiremos sua falta neste dia especial.';
       }
-      if (waLinkEl && waUrl) {
-        waLinkEl.href = waUrl;
+      if (waLinkEl) {
+        if (waUrl) waLinkEl.href = waUrl;
+        const waLinkLabel = waLinkEl.querySelector('span');
+        if (waLinkLabel) waLinkLabel.textContent = 'Avisar também no WhatsApp';
       }
       if (loadedNotice) loadedNotice.hidden = true;
 

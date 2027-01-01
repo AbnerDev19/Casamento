@@ -3,7 +3,7 @@ import {
   db,
   SUPER_ADMIN_EMAIL,
   OperationType,
-  handleFirestoreError,
+  logFirestoreError,
   signInWithGoogle,
   normalizePersonName,
   normalizePhoneDigits,
@@ -23,6 +23,7 @@ import {
 } from './firebase-client.js';
 
 const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$/;
+const UNLINKED_SENTINEL = '__unlinked__';
 
 const state = {
   user: null,
@@ -147,6 +148,24 @@ function clearSubscriptions() {
   state.unsubscribers = [];
 }
 
+function clearDashboardData() {
+  state.guests = [];
+  state.rsvps = [];
+  state.organizers = [];
+  state.matchResult = { guestRows: [], unmatchedRsvps: [], byGuestId: new Map(), byRsvpId: new Map() };
+  if (els.listContainer) els.listContainer.innerHTML = '';
+  if (els.unmatchedAlertList) els.unmatchedAlertList.innerHTML = '';
+  if (els.unmatchedAlert) els.unmatchedAlert.hidden = true;
+  if (els.organizersList) els.organizersList.innerHTML = '';
+  if (els.organizersSection) els.organizersSection.hidden = true;
+}
+
+function normalizeIntInput(raw) {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return NaN;
+  return Math.round(num) || 0;
+}
+
 function mapAuthError(code) {
   if (code === 'auth/popup-blocked' || code === 'auth/iframe-popup-failed') {
     return 'O navegador bloqueou a janela de login do Google. Abra esta página em uma nova aba para entrar.';
@@ -161,7 +180,10 @@ function mapAuthError(code) {
 }
 
 function toWaHref(phoneDigits, message) {
-  const digits = normalizePhoneDigits(phoneDigits);
+  let digits = normalizePhoneDigits(phoneDigits);
+  if (digits.startsWith('0') && (digits.length === 11 || digits.length === 12)) {
+    digits = digits.slice(1);
+  }
   if (digits.length < 10) return '';
   const withCountry = digits.startsWith('55') && digits.length >= 12 ? digits : `55${digits}`;
   return message
@@ -183,12 +205,47 @@ function firstAndLastToken(normalizedName) {
   return `${parts[0]}|${parts[parts.length - 1]}`;
 }
 
+function canonicalNormalizedName(record) {
+  return normalizePersonName(record?.fullName || record?.normalizedName || '');
+}
+
+function extractSubscriberDigits(digits) {
+  let d = digits;
+  if (d.startsWith('55') && (d.length === 12 || d.length === 13)) {
+    d = d.slice(2);
+  }
+  if (d.startsWith('0') && (d.length === 11 || d.length === 12)) {
+    d = d.slice(1);
+  }
+  if (d.length === 10 || d.length === 11) {
+    return { ddd: d.slice(0, 2), subscriber: d.slice(2) };
+  }
+  return { ddd: '', subscriber: d };
+}
+
 function phoneTailMatch(aDigits, bDigits) {
   const a = normalizePhoneDigits(aDigits);
   const b = normalizePhoneDigits(bDigits);
   if (a.length < 8 || b.length < 8) return false;
-  if (a.length >= 9 && b.length >= 9 && a.slice(-9) === b.slice(-9)) return true;
-  return a.slice(-8) === b.slice(-8);
+  const pa = extractSubscriberDigits(a);
+  const pb = extractSubscriberDigits(b);
+  if (pa.ddd && pb.ddd && pa.ddd !== pb.ddd) return false;
+  const sa = pa.subscriber;
+  const sb = pb.subscriber;
+  if (sa.length >= 9 && sb.length >= 9) {
+    return sa.slice(-9) === sb.slice(-9);
+  }
+  if (sa.length === 8 && sb.length === 8) {
+    return sa === sb;
+  }
+  const longer = sa.length > sb.length ? sa : sb;
+  const shorter = sa.length > sb.length ? sb : sa;
+  return (
+    shorter.length === 8 &&
+    /^[6-9]/.test(shorter) &&
+    longer.slice(-9).startsWith('9') &&
+    longer.slice(-8) === shorter
+  );
 }
 
 function computeMatches(guests, rsvps) {
@@ -205,41 +262,64 @@ function computeMatches(guests, rsvps) {
     byRsvpId.set(rsvp.id, { guest, matchKind });
   };
 
+  const isAutoEligible = (g) => !usedGuestIds.has(g.id) && g.matchedRsvpId !== UNLINKED_SENTINEL;
+
   // Priority 1: explicit matchedRsvpId
   for (const guest of guests) {
-    if (usedGuestIds.has(guest.id) || !guest.matchedRsvpId) continue;
+    if (usedGuestIds.has(guest.id) || !guest.matchedRsvpId || guest.matchedRsvpId === UNLINKED_SENTINEL) {
+      continue;
+    }
     const target = rsvpById.get(guest.matchedRsvpId);
     if (target && !usedRsvpIds.has(target.id)) {
       link(guest, target, 'explicit');
     }
   }
 
-  // Priority 2: phone last 8-9 digits
+  // Priority 2: unique 1-to-1 phone match
   for (const guest of guests) {
-    if (usedGuestIds.has(guest.id) || !guest.phoneDigits || guest.phoneDigits.length < 8) continue;
-    const candidates = rsvps.filter((r) => !usedRsvpIds.has(r.id) && phoneTailMatch(guest.phoneDigits, r.phoneDigits));
-    if (candidates.length === 1) {
-      link(guest, candidates[0], 'phone');
+    if (!isAutoEligible(guest) || !guest.phoneDigits || guest.phoneDigits.length < 8) continue;
+    const rsvpCandidates = rsvps.filter(
+      (r) => !usedRsvpIds.has(r.id) && phoneTailMatch(guest.phoneDigits, r.phoneDigits)
+    );
+    if (rsvpCandidates.length !== 1) continue;
+    const guestCandidates = guests.filter(
+      (g) => isAutoEligible(g) && g.phoneDigits && g.phoneDigits.length >= 8 && phoneTailMatch(g.phoneDigits, rsvpCandidates[0].phoneDigits)
+    );
+    if (guestCandidates.length === 1) {
+      link(guest, rsvpCandidates[0], 'phone');
     }
   }
 
-  // Priority 3: exact normalizedName
+  // Priority 3: unique 1-to-1 exact normalizedName
   for (const guest of guests) {
-    if (usedGuestIds.has(guest.id) || !guest.normalizedName) continue;
-    const candidates = rsvps.filter((r) => !usedRsvpIds.has(r.id) && r.normalizedName === guest.normalizedName);
-    if (candidates.length === 1) {
-      link(guest, candidates[0], 'exactName');
+    const gNorm = canonicalNormalizedName(guest);
+    if (!isAutoEligible(guest) || !gNorm) continue;
+    const rsvpCandidates = rsvps.filter(
+      (r) => !usedRsvpIds.has(r.id) && canonicalNormalizedName(r) === gNorm
+    );
+    if (rsvpCandidates.length !== 1) continue;
+    const guestCandidates = guests.filter(
+      (g) => isAutoEligible(g) && canonicalNormalizedName(g) === gNorm
+    );
+    if (guestCandidates.length === 1) {
+      link(guest, rsvpCandidates[0], 'exactName');
     }
   }
 
-  // Priority 4: unique first + last name match (suggested)
+  // Priority 4: unique 1-to-1 first + last name match (suggested)
   for (const guest of guests) {
-    if (usedGuestIds.has(guest.id)) continue;
-    const gKey = firstAndLastToken(guest.normalizedName);
+    if (!isAutoEligible(guest)) continue;
+    const gKey = firstAndLastToken(canonicalNormalizedName(guest));
     if (!gKey) continue;
-    const candidates = rsvps.filter((r) => !usedRsvpIds.has(r.id) && firstAndLastToken(r.normalizedName) === gKey);
-    if (candidates.length === 1) {
-      link(guest, candidates[0], 'suggested');
+    const rsvpCandidates = rsvps.filter(
+      (r) => !usedRsvpIds.has(r.id) && firstAndLastToken(canonicalNormalizedName(r)) === gKey
+    );
+    if (rsvpCandidates.length !== 1) continue;
+    const guestCandidates = guests.filter(
+      (g) => isAutoEligible(g) && firstAndLastToken(canonicalNormalizedName(g)) === gKey
+    );
+    if (guestCandidates.length === 1) {
+      link(guest, rsvpCandidates[0], 'suggested');
     }
   }
 
@@ -259,13 +339,13 @@ function computeMatches(guests, rsvps) {
 
       const confirmedAdults =
         effectiveStatus === 'confirmed'
-          ? rsvp
+          ? rsvp && rsvp.attending
             ? rsvp.adults
             : guest.expectedAdults
           : 0;
       const confirmedChildren =
         effectiveStatus === 'confirmed'
-          ? rsvp
+          ? rsvp && rsvp.attending
             ? rsvp.children
             : guest.expectedChildren
           : 0;
@@ -374,11 +454,31 @@ function updateKpisAndTabs() {
   if (els.kpiDeclinedMeta) {
     els.kpiDeclinedMeta.textContent = `${declinedRows.length} convites recusados`;
   }
+  const unmatchedAttending = unmatchedRsvps.filter((r) => r.attending);
+  const unmatchedAttendingPeople = unmatchedAttending.reduce(
+    (sum, r) => sum + (r.adults || 0) + (r.children || 0),
+    0
+  );
+  const unmatchedDeclinedCount = unmatchedRsvps.length - unmatchedAttending.length;
+
   if (els.kpiUnmatchedCount) els.kpiUnmatchedCount.textContent = String(unmatchedRsvps.length);
   if (els.kpiUnmatchedMeta) {
-    els.kpiUnmatchedMeta.textContent = unmatchedRsvps.length
-      ? 'Revisar ou vincular à lista'
-      : 'Todas as respostas vinculadas';
+    if (!unmatchedRsvps.length) {
+      els.kpiUnmatchedMeta.textContent = 'Todas as respostas vinculadas';
+    } else {
+      const parts = [];
+      if (unmatchedAttending.length) {
+        parts.push(
+          `${unmatchedAttending.length} ${unmatchedAttending.length === 1 ? 'confirma' : 'confirmam'} (${unmatchedAttendingPeople} ${unmatchedAttendingPeople === 1 ? 'pessoa' : 'pessoas'})`
+        );
+      }
+      if (unmatchedDeclinedCount) {
+        parts.push(
+          `${unmatchedDeclinedCount} ${unmatchedDeclinedCount === 1 ? 'ausência' : 'ausências'}`
+        );
+      }
+      els.kpiUnmatchedMeta.textContent = parts.join(' · ');
+    }
   }
 
   if (els.tabCountAll) els.tabCountAll.textContent = String(totalList);
@@ -423,6 +523,13 @@ function updateKpisAndTabs() {
   }
 }
 
+function unmatchedSourceBadgeText(rsvp) {
+  const origin = rsvp.source === 'painel' ? 'no painel' : 'no site';
+  return rsvp.attending
+    ? `Confirmou ${origin} · Fora da lista`
+    : `Avisou ausência ${origin} · Fora da lista`;
+}
+
 function renderUnmatchedAlert() {
   const { unmatchedRsvps } = state.matchResult;
   if (!els.unmatchedAlert || !els.unmatchedAlertList) return;
@@ -441,11 +548,7 @@ function renderUnmatchedAlert() {
 
     const badgeRow = makeEl('div', 'cell-badges');
     badgeRow.appendChild(
-      makeEl(
-        'span',
-        'badge badge--unmatched',
-        rsvp.attending ? 'Confirmou no site · Fora da lista' : 'Avisou ausência · Fora da lista'
-      )
+      makeEl('span', 'badge badge--unmatched', unmatchedSourceBadgeText(rsvp))
     );
     card.appendChild(badgeRow);
 
@@ -461,12 +564,14 @@ function renderUnmatchedAlert() {
     const actions = makeEl('div', 'unmatched-card__actions');
     actions.appendChild(makeButton('Vincular a convidado', 'bride-btn bride-btn--sm', () => openLinkModal(rsvp)));
     actions.appendChild(
-      makeButton('Adicionar à lista', 'bride-btn bride-btn--sm bride-btn--primary', () =>
-        addRsvpToGuestList(rsvp)
+      makeButton('Adicionar à lista', 'bride-btn bride-btn--sm bride-btn--primary', (event) =>
+        addRsvpToGuestList(rsvp, event.currentTarget)
       )
     );
     actions.appendChild(
-      makeButton('Excluir', 'bride-btn bride-btn--sm bride-btn--danger', () => deleteRsvp(rsvp))
+      makeButton('Excluir', 'bride-btn bride-btn--sm bride-btn--danger', (event) =>
+        deleteRsvp(rsvp, event.currentTarget)
+      )
     );
     card.appendChild(actions);
 
@@ -488,7 +593,7 @@ function matchesSearch(haystackParts, query) {
 }
 
 function renderGuestRowActions(row, container) {
-  const { guest, rsvp } = row;
+  const { guest, rsvp, matchKind } = row;
   const phoneForWa = rsvp?.phoneDigits || guest.phoneDigits;
 
   if (row.effectiveStatus === 'pending' && phoneForWa && phoneForWa.length >= 10) {
@@ -499,8 +604,17 @@ function renderGuestRowActions(row, container) {
   container.appendChild(makeButton('Editar', 'bride-btn bride-btn--sm', () => openGuestModal(guest)));
 
   if (rsvp) {
+    if (matchKind === 'suggested') {
+      container.appendChild(
+        makeButton('Confirmar vínculo', 'bride-btn bride-btn--sm bride-btn--primary', (event) =>
+          confirmSuggestedLink(guest, rsvp, event.currentTarget)
+        )
+      );
+    }
     container.appendChild(
-      makeButton('Desvincular', 'bride-btn bride-btn--sm', () => unlinkGuestRsvp(guest))
+      makeButton('Desvincular', 'bride-btn bride-btn--sm', (event) =>
+        unlinkGuestRsvp(guest, event.currentTarget)
+      )
     );
   } else if (state.matchResult.unmatchedRsvps.length > 0) {
     container.appendChild(
@@ -509,7 +623,9 @@ function renderGuestRowActions(row, container) {
   }
 
   container.appendChild(
-    makeButton('Excluir', 'bride-btn bride-btn--sm bride-btn--danger', () => deleteGuest(guest))
+    makeButton('Excluir', 'bride-btn bride-btn--sm bride-btn--danger', (event) =>
+      deleteGuest(guest, event.currentTarget)
+    )
   );
 }
 
@@ -582,7 +698,7 @@ function renderGuestsView() {
     tdName.appendChild(makeEl('div', 'cell-name', guest.fullName));
     const nameBadges = makeEl('div', 'cell-badges');
     if (guest.group) nameBadges.appendChild(makeEl('span', 'badge badge--group', guest.group));
-    if (rsvp && normalizePersonName(rsvp.fullName) !== guest.normalizedName) {
+    if (rsvp && canonicalNormalizedName(rsvp) !== canonicalNormalizedName(guest)) {
       tdName.appendChild(makeEl('div', 'cell-sub', `Respondeu como: ${rsvp.fullName}`));
     }
     tdName.appendChild(nameBadges);
@@ -639,6 +755,9 @@ function renderGuestsView() {
     const head = makeEl('div', 'guest-card__head');
     const titleBox = document.createElement('div');
     titleBox.appendChild(makeEl('div', 'cell-name', guest.fullName));
+    if (rsvp && canonicalNormalizedName(rsvp) !== canonicalNormalizedName(guest)) {
+      titleBox.appendChild(makeEl('div', 'cell-sub', `Respondeu como: ${rsvp.fullName}`));
+    }
     if (guest.group) titleBox.appendChild(makeEl('span', 'badge badge--group', guest.group));
     head.appendChild(titleBox);
     head.appendChild(makeEl('span', `badge badge--${effectiveStatus}`, statusLabel(effectiveStatus)));
@@ -759,17 +878,28 @@ function renderAllRsvpsView() {
       if (!match) {
         wrap.appendChild(makeButton('Vincular', 'bride-btn bride-btn--sm', () => openLinkModal(rsvp)));
         wrap.appendChild(
-          makeButton('Adicionar à lista', 'bride-btn bride-btn--sm bride-btn--primary', () =>
-            addRsvpToGuestList(rsvp)
+          makeButton('Adicionar à lista', 'bride-btn bride-btn--sm bride-btn--primary', (event) =>
+            addRsvpToGuestList(rsvp, event.currentTarget)
           )
         );
       } else {
+        if (match.matchKind === 'suggested') {
+          wrap.appendChild(
+            makeButton('Confirmar vínculo', 'bride-btn bride-btn--sm bride-btn--primary', (event) =>
+              confirmSuggestedLink(match.guest, rsvp, event.currentTarget)
+            )
+          );
+        }
         wrap.appendChild(
-          makeButton('Desvincular', 'bride-btn bride-btn--sm', () => unlinkGuestRsvp(match.guest))
+          makeButton('Desvincular', 'bride-btn bride-btn--sm', (event) =>
+            unlinkGuestRsvp(match.guest, event.currentTarget)
+          )
         );
       }
       wrap.appendChild(
-        makeButton('Excluir', 'bride-btn bride-btn--sm bride-btn--danger', () => deleteRsvp(rsvp))
+        makeButton('Excluir', 'bride-btn bride-btn--sm bride-btn--danger', (event) =>
+          deleteRsvp(rsvp, event.currentTarget)
+        )
       );
     };
 
@@ -838,7 +968,7 @@ function renderAllRsvpsView() {
       makeEl(
         'span',
         `badge ${match ? 'badge--match' : 'badge--unmatched'}`,
-        match ? `Vinculado: ${match.guest.fullName}` : 'Confirmou no site · Fora da lista'
+        match ? `Vinculado: ${match.guest.fullName}` : unmatchedSourceBadgeText(rsvp)
       )
     );
     card.appendChild(bRow);
@@ -913,7 +1043,9 @@ function renderOrganizers() {
     info.appendChild(makeEl('span', 'org-item__email', org.email));
     item.appendChild(info);
     item.appendChild(
-      makeButton('Remover', 'bride-btn bride-btn--sm bride-btn--danger', () => removeOrganizer(org))
+      makeButton('Remover', 'bride-btn bride-btn--sm bride-btn--danger', (event) =>
+        removeOrganizer(org, event.currentTarget)
+      )
     );
     els.organizersList.appendChild(item);
   });
@@ -962,6 +1094,23 @@ function openGuestModal(guest = null) {
   els.guestModal.showModal();
 }
 
+async function linkGuestToRsvp(guestId, rsvpId) {
+  const batch = writeBatch(db);
+  const others = state.guests.filter((g) => g.id !== guestId && g.matchedRsvpId === rsvpId);
+  others.forEach((other) => {
+    batch.update(doc(db, 'guestList', other.id), {
+      matchedRsvpId: '',
+      updatedAt: serverTimestamp(),
+    });
+  });
+  batch.update(doc(db, 'guestList', guestId), {
+    matchedRsvpId: rsvpId,
+    manualStatus: 'auto',
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+}
+
 async function handleGuestSubmit(event) {
   event.preventDefault();
   if (!state.user || !els.guestForm) return;
@@ -973,12 +1122,12 @@ async function handleGuestSubmit(event) {
   const group = els.guestForm.elements.group.value.trim();
   const phone = els.guestForm.elements.phone.value.trim();
   const phoneDigits = normalizePhoneDigits(phone);
-  const expectedAdults = Math.round(Number(els.guestForm.elements.expectedAdults.value));
-  const expectedChildren = Math.round(Number(els.guestForm.elements.expectedChildren.value));
+  const expectedAdults = normalizeIntInput(els.guestForm.elements.expectedAdults.value);
+  const expectedChildren = normalizeIntInput(els.guestForm.elements.expectedChildren.value);
   const manualStatus = els.guestForm.elements.manualStatus.value;
   const notes = els.guestForm.elements.notes.value.trim();
 
-  if (!fullName || fullName.length > 120 || !normalizedName) {
+  if (!fullName || fullName.length > 120 || !normalizedName || normalizedName.length > 120) {
     els.guestFormErr.textContent = 'Informe o nome do convidado (até 120 caracteres).';
     return;
   }
@@ -1002,81 +1151,100 @@ async function handleGuestSubmit(event) {
   try {
     if (guestId) {
       const ref = doc(db, 'guestList', guestId);
-      try {
-        await updateDoc(ref, {
-          fullName,
-          normalizedName,
-          group,
-          phone,
-          phoneDigits,
-          expectedAdults,
-          expectedChildren,
-          manualStatus,
-          notes,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `guestList/${guestId}`);
-      }
+      await updateDoc(ref, {
+        fullName,
+        normalizedName,
+        group,
+        phone,
+        phoneDigits,
+        expectedAdults,
+        expectedChildren,
+        manualStatus,
+        notes,
+        updatedAt: serverTimestamp(),
+      });
       showToast('Convidado atualizado com sucesso.');
     } else {
-      try {
-        await addDoc(collection(db, 'guestList'), {
-          fullName,
-          normalizedName,
-          group,
-          phone,
-          phoneDigits,
-          expectedAdults,
-          expectedChildren,
-          manualStatus,
-          matchedRsvpId: '',
-          notes,
-          createdByUid: state.user.uid,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, 'guestList');
-      }
+      await addDoc(collection(db, 'guestList'), {
+        fullName,
+        normalizedName,
+        group,
+        phone,
+        phoneDigits,
+        expectedAdults,
+        expectedChildren,
+        manualStatus,
+        matchedRsvpId: '',
+        notes,
+        createdByUid: state.user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
       showToast('Convidado adicionado à lista oficial.');
     }
     els.guestModal.close();
-  } catch {
+  } catch (err) {
+    logFirestoreError(
+      err,
+      guestId ? OperationType.UPDATE : OperationType.CREATE,
+      guestId ? `guestList/${guestId}` : 'guestList'
+    );
     els.guestFormErr.textContent = 'Não foi possível salvar. Verifique sua conexão e tente novamente.';
   } finally {
     els.guestSaveBtn.disabled = false;
   }
 }
 
-async function deleteGuest(guest) {
+async function deleteGuest(guest, triggerBtn = null) {
   if (!window.confirm(`Remover "${guest.fullName}" da lista oficial?`)) return;
+  if (triggerBtn) triggerBtn.disabled = true;
   try {
     await deleteDoc(doc(db, 'guestList', guest.id));
     showToast('Convidado removido da lista.');
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `guestList/${guest.id}`);
+    logFirestoreError(err, OperationType.DELETE, `guestList/${guest.id}`);
+    showToast('Não foi possível remover o convidado agora. Tente novamente.');
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
   }
 }
 
-async function unlinkGuestRsvp(guest) {
+async function unlinkGuestRsvp(guest, triggerBtn = null) {
+  if (triggerBtn) triggerBtn.disabled = true;
   try {
     await updateDoc(doc(db, 'guestList', guest.id), {
-      matchedRsvpId: '',
+      matchedRsvpId: UNLINKED_SENTINEL,
       updatedAt: serverTimestamp(),
     });
-    showToast('Vínculo removido. Se coincidir por nome ou telefone, ajuste manualmente.');
+    showToast('Vínculo removido. Você pode vincular outro convidado manualmente quando quiser.');
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, `guestList/${guest.id}`);
+    logFirestoreError(err, OperationType.UPDATE, `guestList/${guest.id}`);
+    showToast('Não foi possível remover o vínculo agora. Tente novamente.');
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
   }
 }
 
-async function addRsvpToGuestList(rsvp) {
+async function confirmSuggestedLink(guest, rsvp, triggerBtn = null) {
+  if (triggerBtn) triggerBtn.disabled = true;
+  try {
+    await linkGuestToRsvp(guest.id, rsvp.id);
+    showToast('Vínculo confirmado com sucesso!');
+  } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, `guestList/${guest.id}`);
+    showToast('Não foi possível confirmar o vínculo agora. Tente novamente.');
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
+  }
+}
+
+async function addRsvpToGuestList(rsvp, triggerBtn = null) {
   if (!state.user) return;
+  if (triggerBtn) triggerBtn.disabled = true;
   try {
     await addDoc(collection(db, 'guestList'), {
       fullName: rsvp.fullName.slice(0, 120),
-      normalizedName: rsvp.normalizedName.slice(0, 120),
+      normalizedName: (canonicalNormalizedName(rsvp) || rsvp.normalizedName || '').slice(0, 120),
       group: '',
       phone: (rsvp.phone || '').slice(0, 30),
       phoneDigits: (rsvp.phoneDigits || '').slice(0, 20),
@@ -1091,12 +1259,16 @@ async function addRsvpToGuestList(rsvp) {
     });
     showToast(`${rsvp.fullName} adicionado e vinculado à lista oficial!`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, 'guestList');
+    logFirestoreError(err, OperationType.CREATE, 'guestList');
+    showToast('Não foi possível adicionar à lista agora. Tente novamente.');
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
   }
 }
 
-async function deleteRsvp(rsvp) {
+async function deleteRsvp(rsvp, triggerBtn = null) {
   if (!window.confirm(`Excluir a resposta de "${rsvp.fullName}"?`)) return;
+  if (triggerBtn) triggerBtn.disabled = true;
   try {
     // Clear matchedRsvpId on any guest pointing to this RSVP
     const linkedGuests = state.guests.filter((g) => g.matchedRsvpId === rsvp.id);
@@ -1109,25 +1281,177 @@ async function deleteRsvp(rsvp) {
     await deleteDoc(doc(db, 'rsvps', rsvp.id));
     showToast('Resposta excluída.');
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `rsvps/${rsvp.id}`);
+    logFirestoreError(err, OperationType.DELETE, `rsvps/${rsvp.id}`);
+    showToast('Não foi possível excluir a resposta agora. Tente novamente.');
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
   }
 }
 
 /* Import Modal */
-function parseImportLines(rawText, defaultGroup) {
+function parseCsvLine(line, sep) {
+  const cols = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"' && cur.trim().length === 0) {
+      cur = '';
+      inQuotes = true;
+    } else if (ch === sep) {
+      cols.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+function hasUnquotedSep(line, sep) {
+  let inQuotes = false;
+  let atFieldStart = true;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      }
+    } else if (ch === '"' && atFieldStart) {
+      inQuotes = true;
+      atFieldStart = false;
+    } else if (ch === sep) {
+      return true;
+    } else if (ch === ',' || ch === ';' || ch === '\t') {
+      atFieldStart = true;
+    } else if (ch !== ' ') {
+      atFieldStart = false;
+    }
+  }
+  return false;
+}
+
+function isHeaderRow(firstCol) {
+  const firstLower = normalizePersonName(firstCol || '');
+  return (
+    firstLower === 'nome' ||
+    firstLower === 'nome completo' ||
+    firstLower === 'convidado' ||
+    firstLower === 'name'
+  );
+}
+
+function looksLikeStructuredCommaRow(line) {
+  if (!hasUnquotedSep(line, ',')) return false;
+  const cols = parseCsvLine(line, ',');
+  if (cols.length < 2) return false;
+  if (cols.length >= 4) return true;
+  if (line.includes('"')) return true;
+  const col1 = cols[1] || '';
+  if (col1 === '' || /\d{6,}/.test(normalizePhoneDigits(col1))) return true;
+  if (/^\d{1,2}$/.test(col1)) return true;
+  if (cols[3] !== undefined && /^\d{1,2}$/.test(cols[3])) return true;
+  return false;
+}
+
+function parseImportLines(rawText, defaultGroup, existingGuests = []) {
   const lines = String(rawText || '')
+    .replace(/^\uFEFF/, '')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
 
+  if (!lines.length) {
+    return { items: [], duplicateCount: 0 };
+  }
+
+  // Detect dominant block-level column delimiter across the pasted/uploaded block
+  const firstHasTab = hasUnquotedSep(lines[0], '\t');
+  const firstTabCols = firstHasTab ? parseCsvLine(lines[0], '\t') : null;
+  const tabHeaderDetected = Boolean(
+    firstTabCols && firstTabCols.length >= 2 && isHeaderRow(firstTabCols[0])
+  );
+  const tabLineCount = lines.filter((l) => hasUnquotedSep(l, '\t')).length;
+  const globalTabMode =
+    tabHeaderDetected || (lines.length >= 2 && tabLineCount >= Math.ceil(lines.length / 2));
+
+  const firstHasSemi = !firstHasTab && hasUnquotedSep(lines[0], ';');
+  const firstSemiCols = firstHasSemi ? parseCsvLine(lines[0], ';') : null;
+  const semiHeaderDetected = Boolean(
+    firstSemiCols && firstSemiCols.length >= 2 && isHeaderRow(firstSemiCols[0])
+  );
+
+  const firstHasComma = !firstHasTab && !firstHasSemi && hasUnquotedSep(lines[0], ',');
+  const firstCommaCols = firstHasComma ? parseCsvLine(lines[0], ',') : null;
+  const commaHeaderDetected = Boolean(
+    firstCommaCols && firstCommaCols.length >= 2 && isHeaderRow(firstCommaCols[0])
+  );
+  const commaLines = lines.filter(
+    (l) => !hasUnquotedSep(l, ';') && !hasUnquotedSep(l, '\t') && hasUnquotedSep(l, ',')
+  );
+  const structuredCommaLines = commaLines.filter(looksLikeStructuredCommaRow);
+  const globalCommaMode =
+    commaHeaderDetected ||
+    (!globalTabMode &&
+      !semiHeaderDetected &&
+      commaLines.length >= 2 &&
+      structuredCommaLines.length >= Math.ceil(commaLines.length / 2));
+
+  const seenPool = existingGuests.map((g) => ({
+    normalizedName: canonicalNormalizedName(g),
+    phoneDigits: g.phoneDigits || normalizePhoneDigits(g.phone || ''),
+  }));
+
+  const isDuplicate = (candidate) =>
+    seenPool.some((existing) => {
+      if (!existing.normalizedName || existing.normalizedName !== candidate.normalizedName) {
+        return false;
+      }
+      if (!existing.phoneDigits || !candidate.phoneDigits) {
+        return true;
+      }
+      return phoneTailMatch(existing.phoneDigits, candidate.phoneDigits);
+    });
+
   const items = [];
+  let duplicateCount = 0;
+
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    const sep = line.includes(';') ? ';' : line.includes('\t') ? '\t' : line.includes(',') ? ',' : null;
-    const cols = sep ? line.split(sep).map((c) => c.trim().replace(/^["']|["']$/g, '')) : [line];
+    let sep = null;
+    if (globalTabMode && hasUnquotedSep(line, '\t')) {
+      sep = '\t';
+    } else if ((commaHeaderDetected || globalCommaMode) && hasUnquotedSep(line, ',')) {
+      sep = ',';
+    } else if (semiHeaderDetected && hasUnquotedSep(line, ';')) {
+      sep = ';';
+    } else if (hasUnquotedSep(line, '\t')) {
+      sep = '\t';
+    } else if (hasUnquotedSep(line, ';')) {
+      sep = ';';
+    } else if (looksLikeStructuredCommaRow(line)) {
+      sep = ',';
+    }
 
-    const firstLower = normalizePersonName(cols[0] || '');
-    if (i === 0 && (firstLower === 'nome' || firstLower === 'nome completo' || firstLower === 'convidado')) {
+    const cols = sep ? parseCsvLine(line, sep) : parseCsvLine(line, '\0');
+
+    if (i === 0 && isHeaderRow(cols[0])) {
       continue;
     }
 
@@ -1137,24 +1461,40 @@ function parseImportLines(rawText, defaultGroup) {
 
     const phone = (cols[1] || '').slice(0, 30).trim();
     const phoneDigits = normalizePhoneDigits(phone).slice(0, 20);
-    const group = ((cols[2] || defaultGroup || '').slice(0, 60)).trim();
-    const parsedAdults = cols[3] !== undefined && cols[3] !== '' ? Math.round(Number(cols[3])) : 1;
-    const parsedChildren = cols[4] !== undefined && cols[4] !== '' ? Math.round(Number(cols[4])) : 0;
+    const group = (cols[2] || defaultGroup || '').slice(0, 60).trim();
+    const parsedAdults = cols[3] !== undefined && cols[3] !== '' ? normalizeIntInput(cols[3]) : 1;
+    const parsedChildren = cols[4] !== undefined && cols[4] !== '' ? normalizeIntInput(cols[4]) : 0;
     const expectedAdults = Number.isInteger(parsedAdults) ? Math.max(0, Math.min(20, parsedAdults)) : 1;
     const expectedChildren = Number.isInteger(parsedChildren) ? Math.max(0, Math.min(20, parsedChildren)) : 0;
 
-    items.push({ fullName, normalizedName, phone, phoneDigits, group, expectedAdults, expectedChildren });
+    const item = { fullName, normalizedName, phone, phoneDigits, group, expectedAdults, expectedChildren };
+    if (isDuplicate(item)) {
+      duplicateCount += 1;
+      continue;
+    }
+    seenPool.push({ normalizedName, phoneDigits });
+    items.push(item);
   }
-  return items;
+
+  return { items, duplicateCount };
 }
 
 function updateImportPreview() {
-  const items = parseImportLines(els.importTextarea?.value || '', els.importDefaultGroup?.value || '');
+  const { items, duplicateCount } = parseImportLines(
+    els.importTextarea?.value || '',
+    els.importDefaultGroup?.value || '',
+    state.guests
+  );
   if (els.importPreview) {
-    els.importPreview.textContent =
+    const base =
       items.length === 1
         ? '1 convidado pronto para importar.'
         : `${items.length} convidados prontos para importar.`;
+    const dupText =
+      duplicateCount > 0
+        ? ` (${duplicateCount} ${duplicateCount === 1 ? 'duplicado ignorado' : 'duplicados ignorados'})`
+        : '';
+    els.importPreview.textContent = `${base}${dupText}`;
   }
 }
 
@@ -1163,9 +1503,16 @@ async function handleImportSubmit(event) {
   if (!state.user) return;
   els.importFormErr.textContent = '';
 
-  const items = parseImportLines(els.importTextarea.value, els.importDefaultGroup.value.trim());
+  const { items, duplicateCount } = parseImportLines(
+    els.importTextarea.value,
+    els.importDefaultGroup.value.trim(),
+    state.guests
+  );
   if (!items.length) {
-    els.importFormErr.textContent = 'Cole ao menos um nome válido para importar.';
+    els.importFormErr.textContent =
+      duplicateCount > 0
+        ? 'Todos os convidados da lista já estão cadastrados.'
+        : 'Cole ao menos um nome válido para importar.';
     return;
   }
 
@@ -1193,10 +1540,14 @@ async function handleImportSubmit(event) {
     els.importTextarea.value = '';
     updateImportPreview();
     els.importModal.close();
-    showToast(`${items.length} convidados importados para a lista oficial!`);
+    const dupNote =
+      duplicateCount > 0
+        ? ` (${duplicateCount} ${duplicateCount === 1 ? 'duplicado ignorado' : 'duplicados ignorados'})`
+        : '';
+    showToast(`${items.length} ${items.length === 1 ? 'convidado importado' : 'convidados importados'} para a lista oficial!${dupNote}`);
   } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, 'guestList');
     els.importFormErr.textContent = 'Não foi possível importar agora. Tente novamente.';
-    handleFirestoreError(err, OperationType.WRITE, 'guestList');
   } finally {
     els.importSaveBtn.disabled = false;
   }
@@ -1252,12 +1603,12 @@ async function handleManualRsvpSubmit(event) {
   const phone = f.phone.value.trim();
   const phoneDigits = normalizePhoneDigits(phone);
   const attending = f.attending.value !== 'no';
-  const adults = attending ? Math.round(Number(f.adults.value) || 0) : 0;
-  const children = attending ? Math.round(Number(f.children.value) || 0) : 0;
+  const adults = attending ? normalizeIntInput(f.adults.value) : 0;
+  const children = attending ? normalizeIntInput(f.children.value) : 0;
   const guestNames = attending ? f.guestNames.value.trim() : '';
   const message = f.message.value.trim();
 
-  if (!fullName || fullName.length > 120 || !normalizedName) {
+  if (!fullName || fullName.length > 120 || !normalizedName || normalizedName.length > 120) {
     els.manualRsvpErr.textContent = 'Informe o nome completo (até 120 caracteres).';
     return;
   }
@@ -1269,12 +1620,12 @@ async function handleManualRsvpSubmit(event) {
     els.manualRsvpErr.textContent = 'Informe um telefone válido com DDD.';
     return;
   }
-  if (attending && adults + children < 1) {
-    els.manualRsvpErr.textContent = 'Informe ao menos uma pessoa.';
+  if (!Number.isInteger(adults) || !Number.isInteger(children) || adults < 0 || adults > 20 || children < 0 || children > 20) {
+    els.manualRsvpErr.textContent = 'Quantidades devem ficar entre 0 e 20.';
     return;
   }
-  if (adults < 0 || adults > 20 || children < 0 || children > 20) {
-    els.manualRsvpErr.textContent = 'Quantidades devem ficar entre 0 e 20.';
+  if (attending && adults + children < 1) {
+    els.manualRsvpErr.textContent = 'Informe ao menos uma pessoa.';
     return;
   }
 
@@ -1298,17 +1649,14 @@ async function handleManualRsvpSubmit(event) {
     });
 
     if (linkGuestId) {
-      await updateDoc(doc(db, 'guestList', linkGuestId), {
-        matchedRsvpId: newRef.id,
-        updatedAt: serverTimestamp(),
-      });
+      await linkGuestToRsvp(linkGuestId, newRef.id);
     }
 
     els.rsvpModal.close();
     showToast('Confirmação lançada com sucesso!');
   } catch (err) {
+    logFirestoreError(err, OperationType.CREATE, 'rsvps');
     els.manualRsvpErr.textContent = 'Não foi possível salvar a confirmação.';
-    handleFirestoreError(err, OperationType.CREATE, 'rsvps');
   } finally {
     els.manualRsvpSaveBtn.disabled = false;
   }
@@ -1324,30 +1672,56 @@ function openLinkModal(rsvp = null, guest = null) {
 
   const labelEl = els.linkRsvpLabel;
   els.linkTargetSelect.innerHTML = '';
+  let hasOptions = false;
 
   if (rsvp) {
     if (labelEl) labelEl.textContent = `${rsvp.fullName} (${rsvp.attending ? `${rsvp.adults}a · ${rsvp.children}c` : 'Não vai'})`;
     const candidates = [...state.guests].sort((a, b) => a.fullName.localeCompare(b.fullName, 'pt-BR'));
-    candidates.forEach((g) => {
+    if (candidates.length === 0) {
       const opt = document.createElement('option');
-      opt.value = g.id;
-      opt.textContent = `${g.fullName}${g.group ? ` (${g.group})` : ''}`;
+      opt.value = '';
+      opt.textContent = 'Nenhum convidado na lista oficial ainda';
+      opt.disabled = true;
+      opt.selected = true;
       els.linkTargetSelect.appendChild(opt);
-    });
+      if (els.linkFormErr) {
+        els.linkFormErr.textContent = 'Adicione um convidado à lista oficial ou use "Adicionar à lista" neste cartão.';
+      }
+    } else {
+      hasOptions = true;
+      candidates.forEach((g) => {
+        const opt = document.createElement('option');
+        opt.value = g.id;
+        const alreadyLinked = state.matchResult.byGuestId.has(g.id);
+        opt.textContent = `${g.fullName}${g.group ? ` (${g.group})` : ''}${alreadyLinked ? ' — já vinculado' : ''}`;
+        els.linkTargetSelect.appendChild(opt);
+      });
+    }
     const fieldLabel = els.linkTargetSelect.previousElementSibling;
     if (fieldLabel) fieldLabel.textContent = 'Selecione o convidado da lista oficial';
   } else if (guest) {
     if (labelEl) labelEl.textContent = `Vincular resposta para: ${guest.fullName}`;
-    state.matchResult.unmatchedRsvps.forEach((r) => {
+    if (state.matchResult.unmatchedRsvps.length === 0) {
       const opt = document.createElement('option');
-      opt.value = r.id;
-      opt.textContent = `${r.fullName} — ${r.attending ? `${r.adults}a · ${r.children}c` : 'Não vai'}`;
+      opt.value = '';
+      opt.textContent = 'Nenhuma resposta sem vínculo disponível';
+      opt.disabled = true;
+      opt.selected = true;
       els.linkTargetSelect.appendChild(opt);
-    });
+    } else {
+      hasOptions = true;
+      state.matchResult.unmatchedRsvps.forEach((r) => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = `${r.fullName} — ${r.attending ? `${r.adults}a · ${r.children}c` : 'Não vai'}`;
+        els.linkTargetSelect.appendChild(opt);
+      });
+    }
     const fieldLabel = els.linkTargetSelect.previousElementSibling;
     if (fieldLabel) fieldLabel.textContent = 'Selecione a resposta recebida no site';
   }
 
+  if (els.linkSaveBtn) els.linkSaveBtn.disabled = !hasOptions;
   els.linkModal.showModal();
 }
 
@@ -1365,15 +1739,12 @@ async function handleLinkSubmit(event) {
     const rsvpId = linkContext.rsvp ? linkContext.rsvp.id : selectedId;
     if (!guestId || !rsvpId) return;
 
-    await updateDoc(doc(db, 'guestList', guestId), {
-      matchedRsvpId: rsvpId,
-      updatedAt: serverTimestamp(),
-    });
+    await linkGuestToRsvp(guestId, rsvpId);
     els.linkModal.close();
     showToast('Vínculo salvo com sucesso!');
   } catch (err) {
+    logFirestoreError(err, OperationType.UPDATE, 'guestList');
     els.linkFormErr.textContent = 'Não foi possível vincular agora.';
-    handleFirestoreError(err, OperationType.UPDATE, 'guestList');
   } finally {
     els.linkSaveBtn.disabled = false;
   }
@@ -1396,7 +1767,13 @@ async function handleAddOrganizer(event) {
     els.organizerFormErr.textContent = 'Informe um endereço Gmail válido.';
     return;
   }
+  if (email === SUPER_ADMIN_EMAIL) {
+    els.organizerFormErr.textContent = 'Este e-mail já possui acesso permanente como organizador principal.';
+    return;
+  }
 
+  const submitBtn = els.addOrganizerForm.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
   try {
     const orgRef = doc(db, 'organizers', email);
     const existingSnap = await getDoc(orgRef);
@@ -1415,26 +1792,36 @@ async function handleAddOrganizer(event) {
       showToast(`Acesso autorizado para ${email}!`);
     }
   } catch (err) {
+    logFirestoreError(err, OperationType.WRITE, `organizers/${email}`);
     els.organizerFormErr.textContent = 'Não foi possível autorizar este e-mail.';
-    handleFirestoreError(err, OperationType.WRITE, `organizers/${email}`);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
-async function removeOrganizer(org) {
+async function removeOrganizer(org, triggerBtn = null) {
   if (!state.isSuperAdmin) return;
   if (!window.confirm(`Remover o acesso de "${org.email}" à Área da Noiva?`)) return;
+  if (triggerBtn) triggerBtn.disabled = true;
   try {
     await deleteDoc(doc(db, 'organizers', org.email));
     showToast(`Acesso de ${org.email} removido.`);
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, `organizers/${org.email}`);
+    logFirestoreError(err, OperationType.DELETE, `organizers/${org.email}`);
+    showToast('Não foi possível remover este acesso agora. Tente novamente.');
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
   }
 }
 
 /* Export CSV (UTF-8 BOM, semicolon separated for Brazilian Excel/Sheets) */
 function csvCell(value) {
-  const s = String(value ?? '').replace(/\r?\n/g, ' ');
-  if (/[;"\n]/.test(s)) {
+  let s = String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ');
+  const formulaRisk = /^[\s\u200B-\u200D\uFEFF]*[=+\-@\t\r\v\f]/.test(s);
+  if (formulaRisk) {
+    s = `'${s}`;
+  }
+  if (formulaRisk || /[;,"\r\n]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
@@ -1507,11 +1894,25 @@ function exportCsv() {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast('Planilha CSV exportada com sucesso!');
 }
 
 /* Subscriptions */
+function handleSnapshotError(err, path) {
+  logFirestoreError(err, OperationType.LIST, path);
+  if (err && typeof err === 'object' && 'code' in err && err.code === 'permission-denied') {
+    clearSubscriptions();
+    clearDashboardData();
+    if (els.brideDeniedEmail) {
+      els.brideDeniedEmail.textContent = state.user?.email || 'esta conta';
+    }
+    setView('denied');
+    return;
+  }
+  showToast('Não foi possível atualizar os dados agora. Verifique sua conexão.');
+}
+
 function startSubscriptions() {
   clearSubscriptions();
 
@@ -1521,7 +1922,7 @@ function startSubscriptions() {
       state.guests = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       renderAll();
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, 'guestList')
+    (err) => handleSnapshotError(err, 'guestList')
   );
   state.unsubscribers.push(unsubGuests);
 
@@ -1531,7 +1932,7 @@ function startSubscriptions() {
       state.rsvps = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       renderAll();
     },
-    (err) => handleFirestoreError(err, OperationType.LIST, 'rsvps')
+    (err) => handleSnapshotError(err, 'rsvps')
   );
   state.unsubscribers.push(unsubRsvps);
 
@@ -1542,7 +1943,7 @@ function startSubscriptions() {
         state.organizers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderOrganizers();
       },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'organizers')
+      (err) => handleSnapshotError(err, 'organizers')
     );
     state.unsubscribers.push(unsubOrgs);
   }
@@ -1565,9 +1966,7 @@ function bindEvents() {
 
   const handleSignOut = async () => {
     clearSubscriptions();
-    state.guests = [];
-    state.rsvps = [];
-    state.organizers = [];
+    clearDashboardData();
     try {
       await signOut(auth);
     } catch {
@@ -1589,11 +1988,24 @@ function bindEvents() {
   els.importTextarea?.addEventListener('input', updateImportPreview);
   els.importDefaultGroup?.addEventListener('input', updateImportPreview);
   els.importFileInput?.addEventListener('change', async (event) => {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    els.importTextarea.value = text;
-    updateImportPreview();
+    try {
+      const buffer = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8', { fatal: false }).decode(buffer);
+      if (text.includes('\uFFFD')) {
+        text = new TextDecoder('windows-1252').decode(buffer);
+      }
+      els.importTextarea.value = text;
+      updateImportPreview();
+    } catch {
+      if (els.importFormErr) {
+        els.importFormErr.textContent = 'Não foi possível ler o arquivo selecionado.';
+      }
+    } finally {
+      input.value = '';
+    }
   });
   els.importForm?.addEventListener('submit', handleImportSubmit);
 
@@ -1602,14 +2014,10 @@ function bindEvents() {
   els.manualRsvpGuestSelect?.addEventListener('change', () => {
     const g = state.guests.find((item) => item.id === els.manualRsvpGuestSelect.value);
     if (!g || !els.manualRsvpForm) return;
-    if (!els.manualRsvpForm.elements.fullName.value.trim()) {
-      els.manualRsvpForm.elements.fullName.value = g.fullName;
-    }
-    if (!els.manualRsvpForm.elements.phone.value.trim() && g.phone) {
-      els.manualRsvpForm.elements.phone.value = g.phone;
-    }
-    els.manualRsvpForm.elements.adults.value = String(g.expectedAdults || 1);
-    els.manualRsvpForm.elements.children.value = String(g.expectedChildren || 0);
+    els.manualRsvpForm.elements.fullName.value = g.fullName || '';
+    els.manualRsvpForm.elements.phone.value = g.phone || '';
+    els.manualRsvpForm.elements.adults.value = String(g.expectedAdults ?? 1);
+    els.manualRsvpForm.elements.children.value = String(g.expectedChildren ?? 0);
   });
   els.manualRsvpForm?.addEventListener('submit', handleManualRsvpSubmit);
 
@@ -1651,13 +2059,18 @@ function init() {
   cacheElements();
   bindEvents();
 
+  let authCheckId = 0;
+
   onAuthStateChanged(auth, async (user) => {
+    const checkId = ++authCheckId;
     clearSubscriptions();
     state.user = user;
     state.isSuperAdmin = false;
 
     if (!user) {
+      clearDashboardData();
       if (els.brideUserChip) els.brideUserChip.hidden = true;
+      if (els.brideUserEmail) els.brideUserEmail.textContent = '';
       setView('auth');
       return;
     }
@@ -1670,6 +2083,7 @@ function init() {
     const verified = Boolean(user.emailVerified);
 
     if (!verified || !emailLower) {
+      clearDashboardData();
       if (els.brideDeniedEmail) els.brideDeniedEmail.textContent = user.email || 'conta não verificada';
       setView('denied');
       return;
@@ -1681,14 +2095,19 @@ function init() {
     if (!isSuper) {
       try {
         const snap = await getDoc(doc(db, 'organizers', emailLower));
+        if (checkId !== authCheckId) return;
         allowed = snap.exists();
       } catch (err) {
-        console.warn('Erro ao verificar autorização:', err);
+        if (checkId !== authCheckId) return;
+        logFirestoreError(err, OperationType.GET, `organizers/${emailLower}`);
         allowed = false;
       }
     }
 
+    if (checkId !== authCheckId) return;
+
     if (!allowed) {
+      clearDashboardData();
       if (els.brideDeniedEmail) els.brideDeniedEmail.textContent = emailLower;
       setView('denied');
       return;

@@ -23,7 +23,7 @@
     if (document.referrer) {
       try {
         var ref = new URL(document.referrer);
-        fromConfirm = ref.origin === window.location.origin && /confirmar\.html$/i.test(ref.pathname);
+        fromConfirm = ref.origin === window.location.origin && /\/(confirmar|noiva)(\.html)?\/?$/i.test(ref.pathname);
       } catch (e) {}
     }
     if (params.get('intro') === '0' || skipHash || fromConfirm) return;
@@ -164,7 +164,7 @@
      ====================================================================== -->
 <header class="site-header" id="siteHeader" data-theme="dark">
   <a href="#inicio" class="brand-mark" aria-label="Início — Matheus e Daiara">
-    <img src="images/monograma-md.png" alt="Monograma M&amp;D" width="736" height="716">
+    <img src="images/monograma-md.png" alt="Monograma M&amp;D" width="900" height="875">
   </a>
 
   <nav class="site-nav" aria-label="Navegação principal">
@@ -192,7 +192,7 @@
 <div id="mobileMenu" class="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu de navegação" hidden>
   <div class="mobile-menu__bar">
     <a href="#inicio" class="brand-mark brand-mark--menu" aria-label="Início — Matheus e Daiara">
-      <img src="images/monograma-md.png" alt="" width="736" height="716">
+      <img src="images/monograma-md.png" alt="" width="900" height="875">
     </a>
     <button id="menuClose" class="mobile-menu__close" type="button" aria-label="Fechar menu">
       <svg aria-hidden="true"><use href="#i-close"/></svg>
@@ -290,7 +290,7 @@
         <h2 id="saveDateTitle" class="save-date__title" data-reveal="blur">Save<br>The<br>Date!</h2>
         <p class="save-date__date" data-reveal style="--reveal-delay: 80ms;">04 · 09 · 2027</p>
         <div class="save-date__crest" data-reveal style="--reveal-delay: 140ms;">
-          <img src="images/monograma-md.png" width="736" height="716" alt="Monograma floral M&amp;D" loading="lazy">
+          <img src="images/monograma-md.png" width="900" height="875" alt="Monograma floral M&amp;D" loading="lazy">
         </div>
         <div class="save-date__parents" data-reveal style="--reveal-delay: 200ms;" aria-label="Pais dos noivos">
           <span>Dejair &amp; Edmeia</span>
@@ -373,9 +373,9 @@
       </article>
     </div>
 
-    <div class="split-dots" aria-hidden="true">
-      <button type="button" class="split-dot is-active" data-split-index="0" aria-label="Ver painel A Cerimônia"></button>
-      <button type="button" class="split-dot" data-split-index="1" aria-label="Ver painel Confirme Presença"></button>
+    <div class="split-dots" aria-label="Alternar painéis">
+      <button type="button" class="split-dot is-active" data-split-index="0" aria-label="Ver painel A Cerimônia" aria-pressed="true"></button>
+      <button type="button" class="split-dot" data-split-index="1" aria-label="Ver painel Confirme Presença" aria-pressed="false"></button>
     </div>
   </section>
 
@@ -498,7 +498,7 @@
        ==================================================================== -->
   <section id="historia" class="story-section" data-header-theme="light" aria-labelledby="storyTitle">
     <article class="story-inner" data-reveal>
-      <img class="story-crest" src="images/monograma-md.png" width="736" height="716" alt="Monograma floral M&amp;D" loading="lazy">
+      <img class="story-crest" src="images/monograma-md.png" width="900" height="875" alt="Monograma floral M&amp;D" loading="lazy">
       <p class="eyebrow">Nossa história &amp; família</p>
       <h2 id="storyTitle" class="story-title script" data-reveal="blur">Duas vidas, um só propósito</h2>
 
@@ -534,7 +534,7 @@
      Rodapé Editorial
      ====================================================================== -->
 <footer class="site-footer" data-header-theme="dark">
-  <img class="site-footer__crest" src="images/monograma-md.png" width="736" height="716" alt="" aria-hidden="true" loading="lazy">
+  <img class="site-footer__crest" src="images/monograma-md.png" width="900" height="875" alt="" aria-hidden="true" loading="lazy">
   <p class="site-footer__names">Matheus <span class="script">&amp;</span> Daiara</p>
   <p class="site-footer__meta">04/09/2027 · Conexão Hall · Brasília, DF · 17h</p>
   <div class="site-footer__actions">
@@ -569,7 +569,7 @@
     <svg aria-hidden="true"><use href="#i-chevron-left"/></svg>
   </button>
   <figure class="lightbox__figure">
-    <img id="lightboxImg" src="" alt="">
+    <img id="lightboxImg" alt="">
     <figcaption class="lightbox__meta">
       <span id="lightboxCounter">1 / 7</span>
       <span id="lightboxCaption"></span>

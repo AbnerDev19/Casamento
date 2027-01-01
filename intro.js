@@ -31,6 +31,7 @@
   const introEl = document.getElementById('invitationIntro');
   if (!introEl) {
     rootHtml.classList.remove('has-intro', 'intro-active', 'intro-hold-hero');
+    window.dispatchEvent(new CustomEvent('intro:released'));
     return;
   }
 
@@ -55,9 +56,18 @@
   let state = 'closed';
   let running = false;
   let aborted = false;
+  let skipping = false;
+  let skipSeq = 0;
   let startedByKeyboard = false;
   let watchdogTimer = null;
   let preloadPromise = null;
+
+  function setBackgroundInert(isInert) {
+    ['#siteHeader', '#conteudo', '.site-footer', '#musicToggle'].forEach((selector) => {
+      const el = document.querySelector(selector);
+      if (el) el.inert = isInert;
+    });
+  }
 
   function setState(nextState) {
     state = nextState;
@@ -74,6 +84,18 @@
     }
   }
 
+  function pauseAllAnimations() {
+    activeAnimations.forEach((anim) => {
+      try {
+        if (anim.playState === 'running') {
+          anim.pause();
+        }
+      } catch {
+        /* ignore */
+      }
+    });
+  }
+
   function cancelAllAnimations() {
     activeAnimations.forEach((anim) => {
       try {
@@ -83,18 +105,51 @@
       }
     });
     activeAnimations.clear();
+
+    const animatedTargets = [
+      introEl,
+      sceneEl,
+      envelopeEl,
+      shellBackEl,
+      pocketEl,
+      flapEl,
+      sealEl,
+      cardEl,
+      cueEl,
+      skipEl,
+      liveEl,
+      gazeboRevealEl,
+      gazeboAmbientEl,
+      gazeboArtEl,
+      ...(cardEl ? Array.from(cardEl.children) : []),
+    ];
+    animatedTargets.forEach((el) => {
+      if (!el || typeof el.getAnimations !== 'function') return;
+      el.getAnimations().forEach((anim) => {
+        if (typeof CSSAnimation === 'function' && anim instanceof CSSAnimation) return;
+        if (typeof CSSTransition === 'function' && anim instanceof CSSTransition) return;
+        try {
+          anim.cancel();
+        } catch {
+          /* ignore */
+        }
+      });
+    });
   }
 
   function animateEl(el, keyframes, options) {
     if (!el || typeof el.animate !== 'function') {
       return Promise.resolve();
     }
-    const anim = el.animate(keyframes, { fill: 'forwards', ...options });
+    const opts = { fill: 'forwards', ...options };
+    const anim = el.animate(keyframes, opts);
     activeAnimations.add(anim);
     return anim.finished
       .catch(() => {})
       .finally(() => {
-        activeAnimations.delete(anim);
+        if (opts.fill === 'none') {
+          activeAnimations.delete(anim);
+        }
       });
   }
 
@@ -145,6 +200,7 @@
       sealEl,
       cardEl,
       cueEl,
+      gazeboRevealEl,
       gazeboAmbientEl,
       gazeboArtEl,
     ];
@@ -168,11 +224,14 @@
   function releaseWebsite(moveFocusToHeading) {
     clearWatchdog();
     cancelAllAnimations();
+    setBackgroundInert(false);
     rootHtml.classList.remove('intro-hold-hero', 'intro-active');
     introEl.hidden = true;
     introEl.setAttribute('aria-hidden', 'true');
     setState('completed');
     running = false;
+    skipping = false;
+    window.dispatchEvent(new CustomEvent('intro:released'));
 
     if (moveFocusToHeading) {
       const heading = document.getElementById('titulo');
@@ -352,6 +411,10 @@
       /* ---- 3. card-emerging: cartão desliza limpo do bolso ---- */
       setState('card-emerging');
 
+      const envH = envelopeEl?.offsetHeight || 260;
+      const dropA = Math.round(envH * 0.48);
+      const dropB = Math.round(envH * 0.86);
+
       // 3A: separação relativa total = 102% para a base liberar a boca do bolso
       await Promise.all([
         animateEl(
@@ -366,7 +429,7 @@
           shellBackEl,
           [
             { transform: 'translate3d(0, 0, 0)' },
-            { transform: 'translate3d(0, 48%, 0)' },
+            { transform: `translate3d(0, ${dropA}px, 0)` },
           ],
           { duration: 920, easing: easeCinema }
         ),
@@ -374,15 +437,15 @@
           pocketEl,
           [
             { transform: 'translate3d(0, 0, 10px)' },
-            { transform: 'translate3d(0, 48%, 10px)' },
+            { transform: `translate3d(0, ${dropA}px, 10px)` },
           ],
           { duration: 920, easing: easeCinema }
         ),
         animateEl(
           flapEl,
           [
-            { transform: 'translateY(0%) translateZ(-2px) rotateX(178deg)' },
-            { transform: 'translateY(48%) translateZ(-2px) rotateX(178deg)' },
+            { transform: 'translateY(0px) translateZ(-2px) rotateX(178deg)' },
+            { transform: `translateY(${dropA}px) translateZ(-2px) rotateX(178deg)` },
           ],
           { duration: 920, easing: easeCinema }
         ),
@@ -405,24 +468,24 @@
         animateEl(
           shellBackEl,
           [
-            { transform: 'translate3d(0, 48%, 0)', opacity: 1 },
-            { transform: 'translate3d(0, 86%, 0)', opacity: 0 },
+            { transform: `translate3d(0, ${dropA}px, 0)`, opacity: 1 },
+            { transform: `translate3d(0, ${dropB}px, 0)`, opacity: 0 },
           ],
           { duration: 760, easing: easeCinema }
         ),
         animateEl(
           pocketEl,
           [
-            { transform: 'translate3d(0, 48%, 10px)', opacity: 1 },
-            { transform: 'translate3d(0, 86%, 10px)', opacity: 0 },
+            { transform: `translate3d(0, ${dropA}px, 10px)`, opacity: 1 },
+            { transform: `translate3d(0, ${dropB}px, 10px)`, opacity: 0 },
           ],
           { duration: 760, easing: easeCinema }
         ),
         animateEl(
           flapEl,
           [
-            { transform: 'translateY(48%) translateZ(-2px) rotateX(178deg)', opacity: 1 },
-            { transform: 'translateY(86%) translateZ(-2px) rotateX(178deg)', opacity: 0 },
+            { transform: `translateY(${dropA}px) translateZ(-2px) rotateX(178deg)`, opacity: 1 },
+            { transform: `translateY(${dropB}px) translateZ(-2px) rotateX(178deg)`, opacity: 0 },
           ],
           { duration: 760, easing: easeCinema }
         ),
@@ -548,28 +611,36 @@
   }
 
   function skip() {
-    if (state === 'completed') return;
+    if (state === 'completed' || skipping) return;
+    skipping = true;
+    const token = ++skipSeq;
     aborted = true;
     clearWatchdog();
-    cancelAllAnimations();
+    const rawOpacity = parseFloat(window.getComputedStyle(introEl).opacity);
+    const currentOpacity = Number.isFinite(rawOpacity) ? rawOpacity : 1;
+    pauseAllAnimations();
     rootHtml.classList.remove('intro-hold-hero');
 
-    if (reducedMotionQuery.matches) {
+    if (reducedMotionQuery.matches || currentOpacity < 0.05) {
       releaseWebsite(true);
       return;
     }
 
     setState('entering-website');
-    animateEl(introEl, [{ opacity: 1 }, { opacity: 0 }], {
+    animateEl(introEl, [{ opacity: currentOpacity }, { opacity: 0 }], {
       duration: 320,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
     }).finally(() => {
-      releaseWebsite(true);
+      if (skipping && token === skipSeq) {
+        releaseWebsite(true);
+      }
     });
   }
 
   function replay() {
     aborted = true;
+    skipping = false;
+    skipSeq += 1;
     clearWatchdog();
     cancelAllAnimations();
     running = false;
@@ -578,6 +649,7 @@
     rootHtml.classList.add('has-intro', 'intro-active', 'intro-hold-hero');
     introEl.hidden = false;
     introEl.removeAttribute('aria-hidden');
+    setBackgroundInert(true);
     window.scrollTo({ top: 0, behavior: 'auto' });
     setState('closed');
     triggerEl?.focus({ preventScroll: true });
@@ -593,8 +665,11 @@
   if (!rootHtml.classList.contains('has-intro')) {
     introEl.hidden = true;
     introEl.setAttribute('aria-hidden', 'true');
+    setBackgroundInert(false);
     setState('completed');
+    window.dispatchEvent(new CustomEvent('intro:released'));
   } else {
+    setBackgroundInert(true);
     setState('closed');
     preloadImages();
   }

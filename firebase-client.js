@@ -49,12 +49,12 @@ export const OperationType = Object.freeze({
 });
 
 /**
- * Formats and logs structured Firestore diagnostic metadata before rethrowing.
+ * Formats and logs structured Firestore diagnostic metadata without throwing.
  * @param {unknown} error
  * @param {string} operationType
  * @param {string} path
  */
-export function handleFirestoreError(error, operationType, path) {
+export function logFirestoreError(error, operationType, path) {
   const user = auth.currentUser;
   const errInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -75,6 +75,17 @@ export function handleFirestoreError(error, operationType, path) {
     },
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
+  return errInfo;
+}
+
+/**
+ * Formats and logs structured Firestore diagnostic metadata before rethrowing.
+ * @param {unknown} error
+ * @param {string} operationType
+ * @param {string} path
+ */
+export function handleFirestoreError(error, operationType, path) {
+  const errInfo = logFirestoreError(error, operationType, path);
   throw new Error(JSON.stringify(errInfo));
 }
 
@@ -121,17 +132,20 @@ export async function signInWithGoogle() {
 }
 
 /**
- * Normalizes person names for diacritic-insensitive, case-insensitive matching.
+ * Normalizes person names for diacritic-insensitive, punctuation-insensitive,
+ * case-insensitive matching.
  * @param {string} value
  * @returns {string}
  */
 export function normalizePersonName(value) {
   return String(value || '')
-    .trim()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/\s+/g, ' ');
+    .replace(/['’`´]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

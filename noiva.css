@@ -232,6 +232,10 @@ html:has(body.page-bride) {
   box-shadow: 0 12px 26px rgba(20, 30, 42, 0.1);
 }
 
+.bride-google-btn svg {
+  stroke: none;
+}
+
 .bride-gate__actions {
   display: grid;
   justify-items: center;
@@ -687,7 +691,8 @@ html:has(body.page-bride) {
   border-radius: 1rem;
   border: 1px solid var(--hairline);
   background: var(--paper);
-  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   box-shadow: 0 12px 30px rgba(20, 30, 42, 0.04);
 }
 

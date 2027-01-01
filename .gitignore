@@ -3,3 +3,7 @@ node_modules/
 .firebase/
 firebase-debug*.log
 .env*
+.agents/
+firestore-debug*.log
+ui-debug*.log
+.DS_Store
