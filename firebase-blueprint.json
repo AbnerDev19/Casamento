@@ -111,21 +111,21 @@
         },
         "email": {
           "type": "string",
-          "description": "E-mail do convidado.",
-          "minLength": 3,
+          "description": "E-mail do convidado (obrigatório quando source='site'; opcional/string vazia permitida quando source='painel').",
+          "minLength": 0,
           "maxLength": 254,
-          "pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$"
+          "pattern": "^(|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,})$"
         },
         "phone": {
           "type": "string",
-          "description": "Celular/WhatsApp com DDD.",
-          "minLength": 8,
+          "description": "Celular/WhatsApp com DDD (obrigatório 8..30 chars quando source='site'; opcional/string vazia permitida quando source='painel').",
+          "minLength": 0,
           "maxLength": 30
         },
         "phoneDigits": {
           "type": "string",
-          "description": "Apenas dígitos do telefone.",
-          "minLength": 8,
+          "description": "Apenas dígitos do telefone (obrigatório 8..20 dígitos quando source='site'; vazio ou 8..20 dígitos quando source='painel').",
+          "minLength": 0,
           "maxLength": 20
         },
         "attending": {
@@ -146,7 +146,7 @@
         },
         "guestNames": {
           "type": "string",
-          "description": "Nomes dos acompanhantes incluídos neste convite (opcional).",
+          "description": "Nomes dos acompanhantes incluídos neste convite (opcional; vazio quando attending=false).",
           "maxLength": 400
         },
         "message": {
@@ -156,7 +156,7 @@
         },
         "source": {
           "type": "string",
-          "description": "Origem do registro: site (convidado) ou painel (noiva/noivo).",
+          "description": "Origem do registro (imutável após criação): site (convidado) ou painel (noiva/noivo).",
           "enum": ["site", "painel"]
         },
         "submittedByUid": {

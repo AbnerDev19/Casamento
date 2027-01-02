@@ -59,6 +59,7 @@ function cacheElements() {
     'addGuestBtn',
     'importGuestsBtn',
     'addManualRsvpBtn',
+    'copyRsvpLinkBtn',
     'exportCsvBtn',
     'kpiTotalList',
     'kpiTotalListMeta',
@@ -99,8 +100,12 @@ function cacheElements() {
     'importFormErr',
     'importSaveBtn',
     'rsvpModal',
+    'rsvpModalTitle',
     'manualRsvpForm',
+    'manualLinkGuestWrap',
     'manualRsvpGuestSelect',
+    'manualEmailLabel',
+    'manualPhoneLabel',
     'manualRsvpAttending',
     'manualAdultsWrap',
     'manualChildrenWrap',
@@ -193,9 +198,34 @@ function toWaHref(phoneDigits, message) {
 
 function getConfirmUrl() {
   try {
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      return `${window.location.origin}/confirmar`;
+    }
     return new URL('confirmar.html', window.location.href).href;
   } catch {
     return 'confirmar.html';
+  }
+}
+
+async function copyRsvpLink() {
+  const url = getConfirmUrl();
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const temp = document.createElement('textarea');
+      temp.value = url;
+      temp.setAttribute('readonly', '');
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      temp.remove();
+    }
+    showToast('Link de confirmação copiado! Cole no WhatsApp dos convidados.');
+  } catch {
+    showToast(`Copie o link: ${url}`);
   }
 }
 
@@ -427,8 +457,8 @@ function updateKpisAndTabs() {
   const expectedChildrenTotal = guestRows.reduce((sum, r) => sum + (r.guest.expectedChildren || 0), 0);
 
   const confirmedRows = guestRows.filter((r) => r.effectiveStatus === 'confirmed');
-  const confirmedAdults = confirmedRows.reduce((sum, r) => sum + r.confirmedAdults, 0);
-  const confirmedChildren = confirmedRows.reduce((sum, r) => sum + r.confirmedChildren, 0);
+  const confirmedListAdults = confirmedRows.reduce((sum, r) => sum + r.confirmedAdults, 0);
+  const confirmedListChildren = confirmedRows.reduce((sum, r) => sum + r.confirmedChildren, 0);
 
   const pendingRows = guestRows.filter((r) => r.effectiveStatus === 'pending');
   const pendingPeople = pendingRows.reduce(
@@ -438,13 +468,26 @@ function updateKpisAndTabs() {
 
   const declinedRows = guestRows.filter((r) => r.effectiveStatus === 'declined');
 
+  const unmatchedAttending = unmatchedRsvps.filter((r) => r.attending);
+  const unmatchedAttendingAdults = unmatchedAttending.reduce((sum, r) => sum + (r.adults || 0), 0);
+  const unmatchedAttendingChildren = unmatchedAttending.reduce((sum, r) => sum + (r.children || 0), 0);
+  const unmatchedAttendingPeople = unmatchedAttendingAdults + unmatchedAttendingChildren;
+  const unmatchedDeclinedCount = unmatchedRsvps.length - unmatchedAttending.length;
+
+  const totalConfirmedAdults = confirmedListAdults + unmatchedAttendingAdults;
+  const totalConfirmedChildren = confirmedListChildren + unmatchedAttendingChildren;
+  const totalConfirmedPeople = totalConfirmedAdults + totalConfirmedChildren;
+
   if (els.kpiTotalList) els.kpiTotalList.textContent = String(totalList);
   if (els.kpiTotalListMeta) {
     els.kpiTotalListMeta.textContent = `${expectedAdultsTotal} adultos · ${expectedChildrenTotal} crianças previstos`;
   }
-  if (els.kpiConfirmedPeople) els.kpiConfirmedPeople.textContent = String(confirmedAdults + confirmedChildren);
+  if (els.kpiConfirmedPeople) els.kpiConfirmedPeople.textContent = String(totalConfirmedPeople);
   if (els.kpiConfirmedMeta) {
-    els.kpiConfirmedMeta.textContent = `${confirmedRows.length} convites · ${confirmedAdults} adultos · ${confirmedChildren} crianças`;
+    els.kpiConfirmedMeta.textContent =
+      unmatchedAttending.length > 0
+        ? `${confirmedRows.length} na lista + ${unmatchedAttending.length} fora · ${totalConfirmedAdults}a · ${totalConfirmedChildren}c`
+        : `${confirmedRows.length} convites · ${totalConfirmedAdults} adultos · ${totalConfirmedChildren} crianças`;
   }
   if (els.kpiPendingCount) els.kpiPendingCount.textContent = String(pendingRows.length);
   if (els.kpiPendingMeta) {
@@ -454,12 +497,6 @@ function updateKpisAndTabs() {
   if (els.kpiDeclinedMeta) {
     els.kpiDeclinedMeta.textContent = `${declinedRows.length} convites recusados`;
   }
-  const unmatchedAttending = unmatchedRsvps.filter((r) => r.attending);
-  const unmatchedAttendingPeople = unmatchedAttending.reduce(
-    (sum, r) => sum + (r.adults || 0) + (r.children || 0),
-    0
-  );
-  const unmatchedDeclinedCount = unmatchedRsvps.length - unmatchedAttending.length;
 
   if (els.kpiUnmatchedCount) els.kpiUnmatchedCount.textContent = String(unmatchedRsvps.length);
   if (els.kpiUnmatchedMeta) {
@@ -480,6 +517,17 @@ function updateKpisAndTabs() {
       els.kpiUnmatchedMeta.textContent = parts.join(' · ');
     }
   }
+
+  document.querySelectorAll('[data-kpi-action]').forEach((card) => {
+    const action = card.dataset.kpiAction;
+    const isSelected =
+      (action === 'all' && state.activeTab === 'all') ||
+      (action === 'confirmed' && state.activeTab === 'confirmed') ||
+      (action === 'pending' && state.activeTab === 'pending') ||
+      (action === 'declined' && state.activeTab === 'declined') ||
+      (action === 'unmatched' && state.activeTab === 'rsvps');
+    card.classList.toggle('is-selected', isSelected);
+  });
 
   if (els.tabCountAll) els.tabCountAll.textContent = String(totalList);
   if (els.tabCountConfirmed) els.tabCountConfirmed.textContent = String(confirmedRows.length);
@@ -563,6 +611,7 @@ function renderUnmatchedAlert() {
 
     const actions = makeEl('div', 'unmatched-card__actions');
     actions.appendChild(makeButton('Vincular a convidado', 'bride-btn bride-btn--sm', () => openLinkModal(rsvp)));
+    actions.appendChild(makeButton('Editar resposta', 'bride-btn bride-btn--sm', () => openManualRsvpModal(rsvp)));
     actions.appendChild(
       makeButton('Adicionar à lista', 'bride-btn bride-btn--sm bride-btn--primary', (event) =>
         addRsvpToGuestList(rsvp, event.currentTarget)
@@ -596,6 +645,26 @@ function renderGuestRowActions(row, container) {
   const { guest, rsvp, matchKind } = row;
   const phoneForWa = rsvp?.phoneDigits || guest.phoneDigits;
 
+  const statusSelect = document.createElement('select');
+  statusSelect.className = 'bride-status-select';
+  statusSelect.setAttribute('aria-label', `Alterar situação de ${guest.fullName}`);
+  [
+    { value: 'auto', label: 'Status: Auto' },
+    { value: 'confirmed', label: 'Confirmado' },
+    { value: 'pending', label: 'Pendente' },
+    { value: 'declined', label: 'Não vai' },
+  ].forEach((optData) => {
+    const opt = document.createElement('option');
+    opt.value = optData.value;
+    opt.textContent = optData.label;
+    statusSelect.appendChild(opt);
+  });
+  statusSelect.value = guest.manualStatus || 'auto';
+  statusSelect.addEventListener('change', () => {
+    quickUpdateGuestStatus(guest, statusSelect.value, statusSelect);
+  });
+  container.appendChild(statusSelect);
+
   if (row.effectiveStatus === 'pending' && phoneForWa && phoneForWa.length >= 10) {
     const reminder = `Olá, ${guest.fullName}! Tudo bem? Estamos organizando os últimos detalhes do casamento de Matheus & Daiara (04/09/2027, 16h30/17h no Conexão Hall) e gostaríamos muito de saber se você poderá estar conosco. Você pode confirmar rapidinho aqui: ${getConfirmUrl()}`;
     container.appendChild(makeLink('Lembrar no WhatsApp', toWaHref(phoneForWa, reminder), 'bride-btn bride-btn--sm bride-btn--wa'));
@@ -604,6 +673,9 @@ function renderGuestRowActions(row, container) {
   container.appendChild(makeButton('Editar', 'bride-btn bride-btn--sm', () => openGuestModal(guest)));
 
   if (rsvp) {
+    container.appendChild(
+      makeButton('Editar resposta', 'bride-btn bride-btn--sm', () => openManualRsvpModal(rsvp))
+    );
     if (matchKind === 'suggested') {
       container.appendChild(
         makeButton('Confirmar vínculo', 'bride-btn bride-btn--sm bride-btn--primary', (event) =>
@@ -875,6 +947,9 @@ function renderAllRsvpsView() {
     const updatedStr = formatDateTimePtBr(rsvp.updatedAt);
 
     const buildActions = (wrap) => {
+      wrap.appendChild(
+        makeButton('Editar resposta', 'bride-btn bride-btn--sm', () => openManualRsvpModal(rsvp))
+      );
       if (!match) {
         wrap.appendChild(makeButton('Vincular', 'bride-btn bride-btn--sm', () => openLinkModal(rsvp)));
         wrap.appendChild(
@@ -1225,6 +1300,33 @@ async function unlinkGuestRsvp(guest, triggerBtn = null) {
   }
 }
 
+async function quickUpdateGuestStatus(guest, nextStatus, selectEl = null) {
+  const allowed = ['auto', 'confirmed', 'pending', 'declined'];
+  if (!allowed.includes(nextStatus)) return;
+  const previous = guest.manualStatus || 'auto';
+  if (nextStatus === previous) return;
+  if (selectEl) selectEl.disabled = true;
+  try {
+    await updateDoc(doc(db, 'guestList', guest.id), {
+      manualStatus: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+    const labels = {
+      auto: 'automático',
+      confirmed: 'confirmado',
+      pending: 'pendente',
+      declined: 'não vai',
+    };
+    showToast(`Situação de ${guest.fullName} atualizada para ${labels[nextStatus]}.`);
+  } catch (err) {
+    if (selectEl) selectEl.value = previous;
+    logFirestoreError(err, OperationType.UPDATE, `guestList/${guest.id}`);
+    showToast('Não foi possível alterar a situação agora. Tente novamente.');
+  } finally {
+    if (selectEl) selectEl.disabled = false;
+  }
+}
+
 async function confirmSuggestedLink(guest, rsvp, triggerBtn = null) {
   if (triggerBtn) triggerBtn.disabled = true;
   try {
@@ -1565,12 +1667,46 @@ function toggleManualAttendingFields() {
   }
 }
 
-function openManualRsvpModal() {
+function openManualRsvpModal(rsvp = null) {
   if (!els.rsvpModal || !els.manualRsvpForm) return;
   els.manualRsvpForm.reset();
   if (els.manualRsvpErr) els.manualRsvpErr.textContent = '';
 
-  if (els.manualRsvpGuestSelect) {
+  const f = els.manualRsvpForm.elements;
+  const isEditing = Boolean(rsvp && rsvp.id);
+  const effectiveSource = isEditing ? (rsvp.source || 'painel') : 'painel';
+  const contactRequired = effectiveSource === 'site';
+
+  f.rsvpId.value = isEditing ? rsvp.id : '';
+  f.rsvpSource.value = effectiveSource;
+
+  if (els.rsvpModalTitle) {
+    els.rsvpModalTitle.textContent = isEditing ? 'Editar confirmação' : 'Lançar confirmação manual';
+  }
+  if (els.manualLinkGuestWrap) {
+    els.manualLinkGuestWrap.hidden = isEditing;
+  }
+  if (els.manualEmailLabel) {
+    els.manualEmailLabel.textContent = contactRequired ? 'E-mail *' : 'E-mail (opcional no painel)';
+  }
+  if (els.manualPhoneLabel) {
+    els.manualPhoneLabel.textContent = contactRequired
+      ? 'Telefone / WhatsApp *'
+      : 'Telefone / WhatsApp (opcional no painel)';
+  }
+  if (f.email) f.email.required = contactRequired;
+  if (f.phone) f.phone.required = contactRequired;
+
+  if (isEditing) {
+    f.fullName.value = rsvp.fullName || '';
+    f.email.value = rsvp.email || '';
+    f.phone.value = rsvp.phone || '';
+    f.attending.value = rsvp.attending === false ? 'no' : 'yes';
+    f.adults.value = String(rsvp.attending === false ? 0 : (rsvp.adults ?? 1));
+    f.children.value = String(rsvp.attending === false ? 0 : (rsvp.children ?? 0));
+    f.guestNames.value = rsvp.guestNames || '';
+    f.message.value = rsvp.message || '';
+  } else if (els.manualRsvpGuestSelect) {
     els.manualRsvpGuestSelect.innerHTML = '';
     const emptyOpt = document.createElement('option');
     emptyOpt.value = '';
@@ -1596,7 +1732,12 @@ async function handleManualRsvpSubmit(event) {
   els.manualRsvpErr.textContent = '';
 
   const f = els.manualRsvpForm.elements;
-  const linkGuestId = f.linkGuestId.value;
+  const rsvpId = (f.rsvpId.value || '').trim();
+  const isEditing = Boolean(rsvpId);
+  const rsvpSource = isEditing ? (f.rsvpSource.value || 'painel') : 'painel';
+  const contactRequired = rsvpSource === 'site';
+  const linkGuestId = isEditing ? '' : f.linkGuestId.value;
+
   const fullName = f.fullName.value.trim();
   const normalizedName = normalizePersonName(fullName);
   const email = f.email.value.trim().toLowerCase();
@@ -1612,13 +1753,28 @@ async function handleManualRsvpSubmit(event) {
     els.manualRsvpErr.textContent = 'Informe o nome completo (até 120 caracteres).';
     return;
   }
-  if (email.length < 3 || email.length > 254 || !EMAIL_RE.test(email)) {
-    els.manualRsvpErr.textContent = 'Informe um e-mail válido.';
-    return;
-  }
-  if (phone.length < 8 || phone.length > 30 || phoneDigits.length < 8 || phoneDigits.length > 20) {
-    els.manualRsvpErr.textContent = 'Informe um telefone válido com DDD.';
-    return;
+  if (contactRequired) {
+    if (email.length < 3 || email.length > 254 || !EMAIL_RE.test(email)) {
+      els.manualRsvpErr.textContent = 'Informe um e-mail válido.';
+      return;
+    }
+    if (phone.length < 8 || phone.length > 30 || phoneDigits.length < 8 || phoneDigits.length > 20) {
+      els.manualRsvpErr.textContent = 'Informe um telefone válido com DDD.';
+      return;
+    }
+  } else {
+    if (email && (email.length < 3 || email.length > 254 || !EMAIL_RE.test(email))) {
+      els.manualRsvpErr.textContent = 'Se informar e-mail, use um endereço válido.';
+      return;
+    }
+    if (phone && (phone.length > 30 || phoneDigits.length < 8 || phoneDigits.length > 20)) {
+      els.manualRsvpErr.textContent = 'Se informar telefone, inclua o DDD (8 a 20 dígitos).';
+      return;
+    }
+    if (!phone && phoneDigits) {
+      els.manualRsvpErr.textContent = 'Confira o telefone informado.';
+      return;
+    }
   }
   if (!Number.isInteger(adults) || !Number.isInteger(children) || adults < 0 || adults > 20 || children < 0 || children > 20) {
     els.manualRsvpErr.textContent = 'Quantidades devem ficar entre 0 e 20.';
@@ -1631,31 +1787,67 @@ async function handleManualRsvpSubmit(event) {
 
   els.manualRsvpSaveBtn.disabled = true;
   try {
-    const newRef = await addDoc(collection(db, 'rsvps'), {
-      fullName,
-      normalizedName,
-      email,
-      phone,
-      phoneDigits,
-      attending,
-      adults,
-      children,
-      guestNames: guestNames.slice(0, 400),
-      message: message.slice(0, 500),
-      source: 'painel',
-      submittedByUid: state.user.uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    if (isEditing) {
+      await updateDoc(doc(db, 'rsvps', rsvpId), {
+        fullName,
+        normalizedName,
+        email,
+        phone,
+        phoneDigits,
+        attending,
+        adults,
+        children,
+        guestNames: guestNames.slice(0, 400),
+        message: message.slice(0, 500),
+        updatedAt: serverTimestamp(),
+      });
+      els.rsvpModal.close();
+      showToast('Confirmação atualizada com sucesso!');
+    } else {
+      const batch = writeBatch(db);
+      const newRef = doc(collection(db, 'rsvps'));
+      batch.set(newRef, {
+        fullName,
+        normalizedName,
+        email,
+        phone,
+        phoneDigits,
+        attending,
+        adults,
+        children,
+        guestNames: guestNames.slice(0, 400),
+        message: message.slice(0, 500),
+        source: 'painel',
+        submittedByUid: state.user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
 
-    if (linkGuestId) {
-      await linkGuestToRsvp(linkGuestId, newRef.id);
+      if (linkGuestId) {
+        const others = state.guests.filter((g) => g.id !== linkGuestId && g.matchedRsvpId === newRef.id);
+        others.forEach((other) => {
+          batch.update(doc(db, 'guestList', other.id), {
+            matchedRsvpId: '',
+            updatedAt: serverTimestamp(),
+          });
+        });
+        batch.update(doc(db, 'guestList', linkGuestId), {
+          matchedRsvpId: newRef.id,
+          manualStatus: 'auto',
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+      els.rsvpModal.close();
+      showToast('Confirmação lançada com sucesso!');
     }
-
-    els.rsvpModal.close();
-    showToast('Confirmação lançada com sucesso!');
   } catch (err) {
-    logFirestoreError(err, OperationType.CREATE, 'rsvps');
+    logFirestoreError(
+      err,
+      isEditing ? OperationType.UPDATE : OperationType.CREATE,
+      isEditing ? `rsvps/${rsvpId}` : 'rsvps'
+    );
     els.manualRsvpErr.textContent = 'Não foi possível salvar a confirmação.';
   } finally {
     els.manualRsvpSaveBtn.disabled = false;
@@ -1951,16 +2143,27 @@ function startSubscriptions() {
 
 /* Initialization & Auth Flow */
 function bindEvents() {
+  const loginBtnLabel = els.brideLoginBtn?.querySelector('span');
+  const defaultLoginLabel = loginBtnLabel?.textContent || 'Entrar com Google';
+
   els.brideLoginBtn?.addEventListener('click', async () => {
+    if (els.brideLoginBtn.disabled) return;
     if (els.brideAuthErr) els.brideAuthErr.textContent = '';
     if (els.brideOpenTabWrap) els.brideOpenTabWrap.hidden = true;
 
-    const res = await signInWithGoogle();
-    if (res.errorCode === 'redirecting-localhost') return;
-    if (!res.user && res.errorCode) {
-      if (els.brideAuthErr) els.brideAuthErr.textContent = mapAuthError(res.errorCode);
-      if (els.brideOpenTab && res.standaloneUrl) els.brideOpenTab.href = res.standaloneUrl;
-      if (els.brideOpenTabWrap) els.brideOpenTabWrap.hidden = false;
+    els.brideLoginBtn.disabled = true;
+    if (loginBtnLabel) loginBtnLabel.textContent = 'Abrindo Google...';
+    try {
+      const res = await signInWithGoogle();
+      if (res.errorCode === 'redirecting-localhost') return;
+      if (!res.user && res.errorCode) {
+        if (els.brideAuthErr) els.brideAuthErr.textContent = mapAuthError(res.errorCode);
+        if (els.brideOpenTab && res.standaloneUrl) els.brideOpenTab.href = res.standaloneUrl;
+        if (els.brideOpenTabWrap) els.brideOpenTabWrap.hidden = false;
+      }
+    } finally {
+      els.brideLoginBtn.disabled = false;
+      if (loginBtnLabel) loginBtnLabel.textContent = defaultLoginLabel;
     }
   });
 
@@ -1975,7 +2178,22 @@ function bindEvents() {
   };
 
   els.brideSignOutBtn?.addEventListener('click', handleSignOut);
-  els.brideDeniedSignOutBtn?.addEventListener('click', handleSignOut);
+  els.brideDeniedSignOutBtn?.addEventListener('click', async () => {
+    if (els.brideDeniedSignOutBtn.disabled) return;
+    els.brideDeniedSignOutBtn.disabled = true;
+    try {
+      await handleSignOut();
+      const res = await signInWithGoogle();
+      if (res.errorCode === 'redirecting-localhost') return;
+      if (!res.user && res.errorCode && res.errorCode !== 'auth/popup-closed-by-user') {
+        if (els.brideAuthErr) els.brideAuthErr.textContent = mapAuthError(res.errorCode);
+        if (els.brideOpenTab && res.standaloneUrl) els.brideOpenTab.href = res.standaloneUrl;
+        if (els.brideOpenTabWrap) els.brideOpenTabWrap.hidden = false;
+      }
+    } finally {
+      els.brideDeniedSignOutBtn.disabled = false;
+    }
+  });
 
   els.addGuestBtn?.addEventListener('click', () => openGuestModal(null));
   els.guestForm?.addEventListener('submit', handleGuestSubmit);
@@ -2009,7 +2227,8 @@ function bindEvents() {
   });
   els.importForm?.addEventListener('submit', handleImportSubmit);
 
-  els.addManualRsvpBtn?.addEventListener('click', openManualRsvpModal);
+  els.addManualRsvpBtn?.addEventListener('click', () => openManualRsvpModal(null));
+  els.copyRsvpLinkBtn?.addEventListener('click', copyRsvpLink);
   els.manualRsvpAttending?.addEventListener('change', toggleManualAttendingFields);
   els.manualRsvpGuestSelect?.addEventListener('change', () => {
     const g = state.guests.find((item) => item.id === els.manualRsvpGuestSelect.value);
@@ -2032,15 +2251,42 @@ function bindEvents() {
     });
   });
 
+  document.querySelectorAll('.bride-modal').forEach((dialog) => {
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+  });
+
+  const activateTab = (tabName) => {
+    state.activeTab = tabName;
+    document.querySelectorAll('.bride-tab').forEach((t) => {
+      const active = (t.dataset.tab || 'all') === tabName;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    renderAll();
+  };
+
   document.querySelectorAll('.bride-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
-      state.activeTab = tab.dataset.tab || 'all';
-      document.querySelectorAll('.bride-tab').forEach((t) => {
-        const active = t === tab;
-        t.classList.toggle('is-active', active);
-        t.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
-      renderAll();
+      activateTab(tab.dataset.tab || 'all');
+    });
+  });
+
+  document.querySelectorAll('[data-kpi-action]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const action = card.dataset.kpiAction;
+      if (action === 'unmatched') {
+        if (els.unmatchedAlert && !els.unmatchedAlert.hidden) {
+          els.unmatchedAlert.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          activateTab('rsvps');
+          document.querySelector('.bride-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
+      activateTab(action || 'all');
+      document.querySelector('.bride-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 

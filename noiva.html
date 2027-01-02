@@ -26,6 +26,7 @@
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-5-5m5 5 5-5M4 20h16"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07"/></symbol>
 </svg>
 
 <header class="bride-header">
@@ -130,6 +131,10 @@
           <svg aria-hidden="true"><use href="#i-plus"/></svg>
           <span>Lançar confirmação manual</span>
         </button>
+        <button type="button" id="copyRsvpLinkBtn" class="bride-btn">
+          <svg aria-hidden="true"><use href="#i-link"/></svg>
+          <span>Copiar link de confirmação</span>
+        </button>
         <button type="button" id="exportCsvBtn" class="bride-btn">
           <svg aria-hidden="true"><use href="#i-download"/></svg>
           <span>Exportar CSV</span>
@@ -137,33 +142,33 @@
       </div>
     </div>
 
-    <!-- 5 Cartões de Resumo -->
+    <!-- 5 Cartões de Resumo (clicáveis para filtrar) -->
     <div class="bride-kpis" aria-label="Resumo geral de convidados">
-      <article class="kpi-card">
-        <p class="kpi-card__label">Na Lista Oficial</p>
-        <p class="kpi-card__value" id="kpiTotalList">0</p>
-        <p class="kpi-card__meta" id="kpiTotalListMeta">0 adultos · 0 crianças previstos</p>
-      </article>
-      <article class="kpi-card kpi-card--confirmed">
-        <p class="kpi-card__label">Confirmados que Vão</p>
-        <p class="kpi-card__value" id="kpiConfirmedPeople">0</p>
-        <p class="kpi-card__meta" id="kpiConfirmedMeta">0 convites · 0 adultos · 0 crianças</p>
-      </article>
-      <article class="kpi-card kpi-card--pending">
-        <p class="kpi-card__label">Faltam Confirmar</p>
-        <p class="kpi-card__value" id="kpiPendingCount">0</p>
-        <p class="kpi-card__meta" id="kpiPendingMeta">0 pessoas previstas</p>
-      </article>
-      <article class="kpi-card kpi-card--declined">
-        <p class="kpi-card__label">Não Poderão Ir</p>
-        <p class="kpi-card__value" id="kpiDeclinedCount">0</p>
-        <p class="kpi-card__meta" id="kpiDeclinedMeta">0 convites recusados</p>
-      </article>
-      <article class="kpi-card kpi-card--unmatched">
-        <p class="kpi-card__label">Respostas sem Vínculo</p>
-        <p class="kpi-card__value" id="kpiUnmatchedCount">0</p>
-        <p class="kpi-card__meta" id="kpiUnmatchedMeta">Aguardando revisão ou vínculo</p>
-      </article>
+      <button type="button" class="kpi-card is-selected" data-kpi-action="all">
+        <span class="kpi-card__label">Na Lista Oficial</span>
+        <span class="kpi-card__value" id="kpiTotalList">0</span>
+        <span class="kpi-card__meta" id="kpiTotalListMeta">0 adultos · 0 crianças previstos</span>
+      </button>
+      <button type="button" class="kpi-card kpi-card--confirmed" data-kpi-action="confirmed">
+        <span class="kpi-card__label">Confirmados que Vão</span>
+        <span class="kpi-card__value" id="kpiConfirmedPeople">0</span>
+        <span class="kpi-card__meta" id="kpiConfirmedMeta">0 convites · 0 adultos · 0 crianças</span>
+      </button>
+      <button type="button" class="kpi-card kpi-card--pending" data-kpi-action="pending">
+        <span class="kpi-card__label">Faltam Confirmar</span>
+        <span class="kpi-card__value" id="kpiPendingCount">0</span>
+        <span class="kpi-card__meta" id="kpiPendingMeta">0 pessoas previstas</span>
+      </button>
+      <button type="button" class="kpi-card kpi-card--declined" data-kpi-action="declined">
+        <span class="kpi-card__label">Não Poderão Ir</span>
+        <span class="kpi-card__value" id="kpiDeclinedCount">0</span>
+        <span class="kpi-card__meta" id="kpiDeclinedMeta">0 convites recusados</span>
+      </button>
+      <button type="button" class="kpi-card kpi-card--unmatched" data-kpi-action="unmatched">
+        <span class="kpi-card__label">Respostas sem Vínculo</span>
+        <span class="kpi-card__value" id="kpiUnmatchedCount">0</span>
+        <span class="kpi-card__meta" id="kpiUnmatchedMeta">Aguardando revisão ou vínculo</span>
+      </button>
     </div>
 
     <!-- Alerta de respostas fora da lista -->
@@ -339,7 +344,7 @@
   </form>
 </dialog>
 
-<!-- Modal: Lançar Confirmação Manual -->
+<!-- Modal: Lançar / Editar Confirmação -->
 <dialog id="rsvpModal" class="bride-modal" aria-labelledby="rsvpModalTitle">
   <form id="manualRsvpForm" class="bride-modal__form" method="dialog">
     <div class="bride-modal__head">
@@ -349,8 +354,11 @@
       </button>
     </div>
 
+    <input type="hidden" name="rsvpId">
+    <input type="hidden" name="rsvpSource" value="painel">
+
     <div class="bride-modal__grid">
-      <label class="bride-form-field bride-form-field--full">
+      <label class="bride-form-field bride-form-field--full" id="manualLinkGuestWrap">
         <span>Vincular a um convidado da lista (opcional)</span>
         <select name="linkGuestId" id="manualRsvpGuestSelect">
           <option value="">Não vincular agora (ou vincular automaticamente)</option>
@@ -361,12 +369,12 @@
         <input name="fullName" type="text" required maxlength="120" placeholder="Nome de quem confirmou">
       </label>
       <label class="bride-form-field">
-        <span>E-mail *</span>
-        <input name="email" type="email" required maxlength="254" placeholder="convidado@gmail.com">
+        <span id="manualEmailLabel">E-mail (opcional no painel)</span>
+        <input name="email" type="email" maxlength="254" placeholder="convidado@gmail.com">
       </label>
       <label class="bride-form-field">
-        <span>Telefone / WhatsApp *</span>
-        <input name="phone" type="tel" required maxlength="30" placeholder="(61) 99999-9999">
+        <span id="manualPhoneLabel">Telefone / WhatsApp (opcional no painel)</span>
+        <input name="phone" type="tel" maxlength="30" placeholder="(61) 99999-9999">
       </label>
       <label class="bride-form-field bride-form-field--full">
         <span>Resposta *</span>

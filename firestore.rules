@@ -37,15 +37,15 @@ service cloud.firestore {
     // Fields:
     //   - fullName: string (required, 1..120 chars)
     //   - normalizedName: string (required, 1..120 chars)
-    //   - email: string (required, valid email, 3..254 chars)
-    //   - phone: string (required, 8..30 chars)
-    //   - phoneDigits: string (required, 8..20 chars, ASCII digits only)
+    //   - email: string (required; valid email 3..254 chars when source == 'site', empty string or valid email 3..254 chars when source == 'painel')
+    //   - phone: string (required; 8..30 chars when source == 'site', 0..30 chars when source == 'painel')
+    //   - phoneDigits: string (required; 8..20 ASCII digits when source == 'site', empty string or 8..20 ASCII digits when source == 'painel')
     //   - attending: bool (required)
     //   - adults: int (required, 0..20; 0 if attending == false)
     //   - children: int (required, 0..20; 0 if attending == false; adults + children >= 1 if attending == true)
-    //   - guestNames: string (required, 0..400 chars)
+    //   - guestNames: string (required, 0..400 chars; must be '' when attending == false)
     //   - message: string (required, 0..500 chars)
-    //   - source: string (required, enum: ['site', 'painel']; non-organizers must use 'site')
+    //   - source: string (required, immutable, enum: ['site', 'painel']; non-organizers must use 'site')
     //   - submittedByUid: string (required, immutable, 1..128 chars, must equal creator UID on create)
     //   - createdAt: timestamp (required, immutable, must equal request.time on create)
     //   - updatedAt: timestamp (required, must equal request.time on create and update)
@@ -166,20 +166,32 @@ service cloud.firestore {
         ])
         && isValidBoundedString(data.fullName, 1, 120)
         && isValidBoundedString(data.normalizedName, 1, 120)
-        && isValidEmail(data.email)
-        && isValidBoundedString(data.phone, 8, 30)
-        && data.phoneDigits is string
-        && data.phoneDigits.size() >= 8
-        && data.phoneDigits.size() <= 20
-        && data.phoneDigits.matches('^[0-9]{8,20}$')
+        && data.source is string && data.source in ['site', 'painel']
+        && (
+          (data.source == 'site'
+            && isValidEmail(data.email)
+            && isValidBoundedString(data.phone, 8, 30)
+            && data.phoneDigits is string
+            && data.phoneDigits.size() >= 8
+            && data.phoneDigits.size() <= 20
+            && data.phoneDigits.matches('^[0-9]{8,20}$'))
+          || (data.source == 'painel'
+            && data.email is string
+            && (data.email == '' || isValidEmail(data.email))
+            && data.phone is string && data.phone.size() <= 30
+            && data.phoneDigits is string
+            && (data.phoneDigits == ''
+                || (data.phoneDigits.size() >= 8
+                    && data.phoneDigits.size() <= 20
+                    && data.phoneDigits.matches('^[0-9]{8,20}$'))))
+        )
         && data.attending is bool
         && data.adults is int && data.adults >= 0 && data.adults <= 20
         && data.children is int && data.children >= 0 && data.children <= 20
-        && ((data.attending == false && data.adults == 0 && data.children == 0)
-            || (data.attending == true && data.adults + data.children >= 1))
         && data.guestNames is string && data.guestNames.size() <= 400
+        && ((data.attending == false && data.adults == 0 && data.children == 0 && data.guestNames == '')
+            || (data.attending == true && data.adults + data.children >= 1))
         && data.message is string && data.message.size() <= 500
-        && data.source is string && data.source in ['site', 'painel']
         && isValidBoundedString(data.submittedByUid, 1, 128)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -236,6 +248,7 @@ service cloud.firestore {
         );
       allow update: if isSignedIn()
         && isValidRsvp(request.resource.data)
+        && request.resource.data.source == resource.data.source
         && request.resource.data.submittedByUid == resource.data.submittedByUid
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
