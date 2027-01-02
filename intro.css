@@ -1,36 +1,8 @@
 /* ==========================================================================
-   Abertura Cinematográfica 3D — Convite Azul Serenity
-   --------------------------------------------------------------------------
-   Camada inicial em HTML/CSS/JS puros sobre o site real (index.html).
-   Mantém fidelidade integral às duas imagens originais:
-     • Frente: images/convite-frente.png (Monograma M&D + florais, fundo #F8FBFF)
-     • Interior: images/convite-gazebo.jpg (Aquarela original do gazebo, 9:16)
+   Abertura em vídeo — envelope → gazebo → site
    ========================================================================== */
-
-:root {
-  --intro-serenity: #BFD7EA;
-  --intro-serenity-mid: #ADCBE3;
-  --intro-serenity-deep: #96B8D6;
-  --intro-serenity-liner: #A7C6E0;
-  --intro-mist: #EAF2F8;
-  --intro-white: #FFFFFF;
-  --intro-ivory: #FAF8F3;
-  --intro-slate: #4F6B86;
-  --intro-slate-dark: #354C63;
-  --intro-card-bg: #F8FBFF;
-
-  /* Textura artesanal de papel em SVG leve (sem imagem externa) */
-  --intro-paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-}
-
-/* Proteção sem-JS e bloqueio de rolagem apenas durante a abertura */
-.intro {
-  display: none;
-}
-
-html.has-intro .intro:not([hidden]) {
-  display: grid;
-}
+.intro { display: none; }
+html.has-intro .intro:not([hidden]) { display: block; }
 
 html.intro-active,
 html.intro-active body {
@@ -39,591 +11,114 @@ html.intro-active body {
   overscroll-behavior: none;
 }
 
-/* Mantém a animação de entrada do Hero real pronta para o momento da transição */
-html.intro-hold-hero .hero-stagger {
-  animation-play-state: paused;
-}
+/* A entrada do Hero espera a transição */
+html.intro-hold-hero .hero-stagger { animation-play-state: paused; }
 
-/* Utilitário visualmente oculto (acessibilidade) */
-.intro-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
-/* ==========================================================================
-   Tela Inicial Full-Screen (Mesa Clara + Iluminação Cinematográfica)
-   ========================================================================== */
 .intro {
-  --env-h: min(50vh, 118vw);
-  --env-h: min(50dvh, 118vw);
-  --env-w: calc(var(--env-h) * 0.64);
-
+  /* vídeo 9:16; em celulares, no máximo 8% mais largo que a tela para não cortar o envelope */
+  --frame-w: min(max(100vw, 56.25vh), 108vw);
   position: fixed;
   inset: 0;
   z-index: 200;
-  width: 100vw;
-  height: 100vh;
-  height: 100svh;
-  height: 100dvh;
-  place-items: center;
   overflow: hidden;
-  background: radial-gradient(
-    ellipse 88% 76% at 36% 24%,
-    var(--intro-white) 0%,
-    var(--intro-ivory) 46%,
-    var(--intro-mist) 84%,
-    #DCE9F5 100%
-  );
-  color: var(--intro-slate-dark);
-  opacity: 1;
-  touch-action: manipulation;
+  background: linear-gradient(#d4d3ce 10%, #c1beb7 90%);
   -webkit-tap-highlight-color: transparent;
 }
+@supports (height: 100dvh) {
+  .intro { --frame-w: min(max(100vw, 56.25dvh), 108vw); }
+}
+/* Fundo desfocado que preenche as sobras quando o gazebo aparece */
+.intro__backdrop {
+  position: absolute;
+  inset: -40px;
+  background: url("media/abertura-fim.jpg") center / cover;
+  filter: blur(24px);
+  opacity: 0;
+  transition: opacity 1.4s ease;
+}
+.intro.is-zooming .intro__backdrop { opacity: 1; }
 
+.intro__frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--frame-w);
+  aspect-ratio: 9 / 16;
+  transform: translate(-50%, -50%) scale(1);
+  transition: transform 1.6s cubic-bezier(0.4, 0, 0.2, 1);
+  -webkit-mask-image: linear-gradient(transparent, #000 3%, #000 97%, transparent);
+  mask-image: linear-gradient(transparent, #000 3%, #000 97%, transparent);
+}
 @media (orientation: landscape) {
-  .intro {
-    --env-h: min(47vh, 52vw);
-    --env-h: min(47dvh, 52vw);
-    --env-w: calc(var(--env-h) * 0.64);
+  .intro { --frame-w: 56.25vh; }
+  @supports (height: 100dvh) { .intro { --frame-w: 56.25dvh; } }
+  /* esfuma também as laterais, sem borda visível */
+  .intro__frame {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
   }
 }
 
-.intro[hidden] {
-  display: none !important;
-}
+/* --cover é calculado no intro.js: preenche a tela inteira do celular */
+.intro.is-zooming .intro__frame { transform: translate(-50%, -50%) scale(var(--cover, 1)); }
 
-/* Textura sutil de papel artesanal */
-.intro::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: var(--intro-paper-grain);
-  background-size: 220px 220px;
-  opacity: 0.032;
-  pointer-events: none;
-  z-index: 1;
-}
-
-/* Vinheta extremamente delicada para profundidade de câmera */
-.intro::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    circle at 50% 48%,
-    transparent 56%,
-    rgba(79, 107, 134, 0.095) 100%
-  );
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* ==========================================================================
-   Cena 3D & Envelope Azul Serenity
-   IMPORTANTE: não aplicar overflow:hidden, filter ou opacity<1 em .intro-scene
-   nem em .envelope, preservando transform-style: preserve-3d real.
-   ========================================================================== */
-.intro-scene {
-  position: relative;
-  z-index: 3;
-  width: var(--env-w);
-  height: var(--env-h);
-  perspective: 1400px;
-  perspective-origin: 50% 48%;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-}
-
-.envelope {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-  will-change: transform;
-}
-
-.intro[data-intro-state="closed"] .envelope {
-  animation: intro-camera-breathe 5.8s ease-in-out infinite alternate;
-}
-
-@keyframes intro-camera-breathe {
-  from { transform: scale(1) translate3d(0, 0, 0); }
-  to { transform: scale(1.018) translate3d(0, -0.35%, 0); }
-}
-
-/* 1. Camada traseira + sombra natural de mesa */
-.envelope-shell-back {
-  position: absolute;
-  inset: 0;
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-.envelope-shadow {
-  position: absolute;
-  inset: 6% 4% 2% 4%;
-  border-radius: 14px;
-  background: rgba(42, 68, 94, 0.24);
-  filter: blur(22px);
-  transform: translate3d(0, 14px, -24px);
-  opacity: 0.62;
-}
-
-.envelope-back {
-  position: absolute;
-  inset: 0;
-  border-radius: 6px;
-  background: linear-gradient(
-    162deg,
-    #A2C1DC 0%,
-    #B8D2E8 48%,
-    #A7C5DF 100%
-  );
-  transform: translateZ(0);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.30);
-  overflow: hidden;
-}
-
-.envelope-back::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: var(--intro-paper-grain);
-  background-size: 180px 180px;
-  opacity: 0.08;
-  pointer-events: none;
-}
-
-/* 2. Aba superior articulada em 3D (com duas faces independentes + selo) */
-.envelope-flap {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 52%;
-  transform-origin: 50% 0%;
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-  transform: translateZ(12px) rotateX(0deg);
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-.envelope-flap__outer,
-.envelope-flap__inner {
-  position: absolute;
-  inset: 0;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.envelope-flap__outer {
-  transform: rotateX(0deg) translateZ(0.4px);
-  filter: drop-shadow(0 6px 10px rgba(46, 74, 102, 0.14));
-}
-
-.envelope-flap__inner {
-  transform: rotateX(180deg) translateZ(0.4px);
-}
-
-.envelope-flap__svg {
+.intro__video {
   display: block;
   width: 100%;
   height: 100%;
-  stroke: none;
-}
-
-/* Selo de cera discreto em Azul Serenity (sem texto nem símbolo inventado) */
-.envelope-seal {
-  position: absolute;
-  left: 50%;
-  bottom: -7%;
-  width: 19%;
-  aspect-ratio: 1;
-  border-radius: 47% 53% 49% 51% / 52% 47% 53% 48%;
-  transform: translateX(-50%) translateZ(1.4px);
-  background: radial-gradient(
-    circle at 34% 28%,
-    #D6E6F3 0%,
-    #AEC9E1 42%,
-    #8BACCA 78%,
-    #7498BA 100%
-  );
-  box-shadow:
-    0 6px 14px rgba(42, 68, 94, 0.24),
-    0 2px 5px rgba(42, 68, 94, 0.14),
-    inset 0 2px 4px rgba(255, 255, 255, 0.56),
-    inset 0 -4px 7px rgba(58, 86, 114, 0.30);
+  object-fit: cover;
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
-.envelope-seal::before {
-  content: "";
-  position: absolute;
-  inset: 16%;
-  border-radius: 50% 48% 51% 49% / 48% 52% 48% 52%;
-  border: 1px solid rgba(255, 255, 255, 0.44);
-  box-shadow:
-    inset 0 1px 4px rgba(56, 86, 114, 0.20),
-    0 1px 1px rgba(255, 255, 255, 0.38);
-}
-
-.intro[data-intro-state="closed"] .envelope-seal::after {
-  content: "";
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 1px solid rgba(111, 147, 183, 0.44);
-  animation: intro-seal-pulse 2.8s ease-out infinite;
-}
-
-@keyframes intro-seal-pulse {
-  0% { transform: scale(0.95); opacity: 0.65; }
-  75% { transform: scale(1.36); opacity: 0; }
-  100% { transform: scale(1.36); opacity: 0; }
-}
-
-/* 3. Cartão Físico do Convite (MESMO objeto durante toda a sequência) */
-.invitation-card {
-  position: absolute;
-  top: 3%;
-  left: 8%;
-  width: 84%;
-  aspect-ratio: 9 / 16;
-  transform-style: preserve-3d;
-  -webkit-transform-style: preserve-3d;
-  transform: translate3d(0, 0, 4px);
-  pointer-events: none;
-  will-change: transform, visibility;
-}
-
-.invitation-front,
-.invitation-inside {
+.intro__start {
   position: absolute;
   inset: 0;
-  border-radius: 4px;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  overflow: hidden;
-}
-
-/* Face frontal: arte original Monograma M&D com fundo #F8FBFF intacto */
-.invitation-front {
-  background: var(--intro-card-bg);
-  transform: rotateY(0deg) translateZ(0.5px);
-  display: grid;
-  place-items: center;
-  box-shadow:
-    0 12px 30px rgba(34, 56, 78, 0.14),
-    inset 0 0 0 1px rgba(140, 175, 206, 0.25);
-}
-
-.invitation-front__img {
-  width: 94%;
-  height: 94%;
-  object-fit: contain;
-  object-position: center;
-  display: block;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-/* Face interna: arte original aquarelada do Gazebo (9:16 exato, sem filtros) */
-.invitation-inside {
-  background: var(--intro-ivory);
-  transform: rotateY(180deg) translateZ(0.5px);
-  display: grid;
-  place-items: center;
-  box-shadow:
-    0 14px 36px rgba(34, 56, 78, 0.18),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.45);
-}
-
-.invitation-inside__img {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-  display: block;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-/* 4. Corpo Frontal / Bolso do Envelope (Abas esquerda, direita e inferior) */
-.envelope-pocket {
-  position: absolute;
-  inset: 0;
-  border-radius: 6px;
-  transform: translateZ(10px);
-  overflow: hidden;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-.envelope-pocket__svg {
-  display: block;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  stroke: none;
-}
-
-.envelope-flap-bottom {
-  filter: drop-shadow(0 -2px 5px rgba(56, 86, 114, 0.11));
-}
-
-.envelope-pocket::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: var(--intro-paper-grain);
-  background-size: 180px 180px;
-  opacity: 0.065;
-  pointer-events: none;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
-}
-
-/* Área clicável/focável sobre o envelope */
-.intro-hitarea {
-  position: absolute;
-  inset: -16px;
-  z-index: 20;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.intro-hitarea:focus-visible {
-  outline: 2px solid var(--intro-slate-dark);
-  outline-offset: 6px;
-}
-
-.intro:not([data-intro-state="closed"]) .intro-hitarea {
-  pointer-events: none;
-}
-
-/* ==========================================================================
-   Indicação Inferior Discreta: "Toque para abrir"
-   ========================================================================== */
-.intro-cue {
-  position: fixed;
-  left: 50%;
-  bottom: max(2rem, calc(env(safe-area-inset-bottom) + 1.4rem));
-  z-index: 12;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.65rem;
-  min-height: 44px;
-  padding: 0.5rem 1.25rem;
+  padding: 0 1rem max(2.5rem, calc(env(safe-area-inset-bottom) + 1.6rem));
   border: 0;
   background: transparent;
-  color: var(--intro-slate);
-  font-family: var(--sans);
-  font-size: clamp(0.72rem, 2.8vw, 0.82rem);
-  font-weight: 500;
+  color: #354c63;
+  font: 600 0.82rem/1.2 var(--sans);
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  white-space: nowrap;
   cursor: pointer;
-  transform: translateX(-50%);
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  will-change: transform, opacity;
 }
+.intro__start span { animation: intro-cue 2.4s ease-in-out infinite; }
+@keyframes intro-cue { 50% { opacity: 0.45; } }
 
-.intro-cue__line {
-  display: block;
-  width: 28px;
-  height: 1px;
-  background: rgba(79, 107, 134, 0.45);
-  animation: intro-cue-breathe 2.6s ease-in-out infinite;
-}
-
-.intro-cue:focus-visible {
-  outline: 2px solid var(--intro-slate-dark);
-  outline-offset: 4px;
-  border-radius: 999px;
-}
-
-@keyframes intro-cue-breathe {
-  0%, 100% { transform: scaleX(0.75); opacity: 0.48; }
-  50% { transform: scaleX(1.22); opacity: 0.9; }
-}
-
-.intro:not([data-intro-state="closed"]) .intro-cue {
-  pointer-events: none;
-}
-
-/* ==========================================================================
-   Botão Acessível: "Pular abertura"
-   ========================================================================== */
-.intro-skip {
-  position: fixed;
+.intro__skip {
+  position: absolute;
   top: max(0.85rem, env(safe-area-inset-top));
   right: max(0.85rem, env(safe-area-inset-right));
-  z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-height: 44px;
   padding: 0.5rem 0.95rem;
   border: 1px solid rgba(79, 107, 134, 0.22);
   border-radius: 999px;
   background: rgba(250, 248, 243, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   color: #395066;
-  font-family: var(--sans);
-  font-size: 0.72rem;
-  font-weight: 600;
+  font: 600 0.72rem/1 var(--sans);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  white-space: nowrap;
   cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 220ms ease, border-color 220ms ease, color 220ms ease;
 }
+.intro__start:focus-visible,
+.intro__skip:focus-visible { outline: 2px solid #354c63; outline-offset: -4px; }
 
-.intro-skip:hover {
-  background: rgba(255, 255, 255, 0.9);
-  border-color: rgba(79, 107, 134, 0.38);
-  color: var(--intro-slate-dark);
-}
+.intro.is-playing .intro__start { visibility: hidden; }
 
-.intro-skip:focus-visible {
-  outline: 2px solid var(--intro-slate-dark);
-  outline-offset: 2px;
-}
-
-/* ==========================================================================
-   Camada GazeboReveal — Zoom Cinematográfico Full-Screen Sem Distorção
-   ========================================================================== */
-.gazebo-reveal {
-  position: fixed;
-  inset: 0;
-  z-index: 15;
-  overflow: hidden;
+/* Transição final: o gazebo avança e se dissolve sobre o Hero */
+.intro.is-leaving {
+  opacity: 0;
+  transform: scale(1.08);
   pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
+  transition: opacity 1.4s ease-in-out, transform 1.5s cubic-bezier(0.3, 0, 0.2, 1);
 }
 
-.gazebo-reveal.is-active {
-  opacity: 1;
-  visibility: visible;
-}
-
-.gazebo-reveal__ambient {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: linear-gradient(
-    180deg,
-    #B6DEF8 0%,
-    #D3EBFA 28%,
-    #EEF4F7 52%,
-    #EFE3D2 78%,
-    #F6E4CF 100%
-  );
-  will-change: opacity;
-}
-
-.gazebo-reveal__ambient-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  filter: blur(26px);
-  transform: scale(1.2);
-  opacity: 0.85;
-  display: block;
-}
-
-.gazebo-reveal__art {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  margin: 0;
-  transform-origin: center center;
-  overflow: hidden;
-  will-change: transform, opacity, border-radius;
-}
-
-.gazebo-reveal__img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-  display: block;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-/* Suavização mínima apenas nas bordas puras de céu/chão em telas mais altas que 9:16 */
-.gazebo-reveal.is-tall-viewport .gazebo-reveal__art {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000 5.5%,
-    #000 94.5%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    #000 5.5%,
-    #000 94.5%,
-    transparent 100%
-  );
-}
-
-/* Suavização mínima apenas nas laterais extremas em telas mais largas que 9:16 */
-.gazebo-reveal.is-wide-viewport .gazebo-reveal__art {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000 3%,
-    #000 97%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0%,
-    #000 3%,
-    #000 97%,
-    transparent 100%
-  );
-}
-
-/* ==========================================================================
-   Preferência por Movimento Reduzido
-   ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  .intro[data-intro-state="closed"] .envelope,
-  .intro[data-intro-state="closed"] .envelope-seal::after,
-  .intro-cue__line {
-    animation: none;
-  }
+  .intro__start span { animation: none; }
+  .intro__frame { transition: none; }
+  .intro.is-leaving { transform: none; }
 }
